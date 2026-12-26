@@ -69,35 +69,18 @@ export const AnalyticsPage: React.FC = () => {
   const handleExportCsv = async () => {
     if (!data) return;
     try {
-      await adminApi('/analytics/export', {
+      const exportJob = await adminApi<{ downloadUrl: string; expiresAt: string; jobId: string }>('/analytics/export', {
         method: 'POST',
         body: { format: 'csv', from: data.dateRange.from, to: data.dateRange.to },
       });
+      const a = document.createElement('a');
+      a.href = exportJob.downloadUrl;
+      a.download = `hugei-analytics-${data.dateRange.from}.csv`;
+      a.click();
+      pushToast(`Signed export ${exportJob.jobId} ready (TTL 15 min) and logged.`, 'success');
     } catch (err) {
       pushToast((err as Error).message, 'error');
-      return;
     }
-    const rows = [
-      ['Metric', 'Value'],
-      ['Date Range', data.dateRange.label],
-      ['Monthly Active Users', String(data.kpis.mau)],
-      ['Avg Session Length (min)', String(data.kpis.avgSessionMin)],
-      ['Day-7 Retention (%)', String(data.kpis.day7RetentionPct)],
-      ['ARPU (USD)', String(data.kpis.arpuUsd)],
-      ['Coin Sales (USD)', String(data.revenueBreakdown.coinSales)],
-      ['Subscriptions (USD)', String(data.revenueBreakdown.subscriptions)],
-      ['Total Revenue (USD)', String(data.revenueBreakdown.totalRevenue)],
-      ...data.topCountries.map((c) => [`Country #${c.rank} ${c.country}`, `${c.users} (${c.sharePct}%)`]),
-    ];
-    const csv = rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `hugei-analytics-${data.dateRange.from}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast('Analytics report exported and logged to Audit Log.', 'success');
   };
 
   return (

@@ -14,7 +14,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useAdmin } from '../core/AdminContext';
-import { adminApi } from '../core/apiClient';
+import { adminApi, type CursorEnvelope } from '../core/apiClient';
 import { formatDuration, formatNum } from '../core/i18n';
 import {
   ConfirmDialog,
@@ -66,7 +66,7 @@ interface ShortItem {
 export const FeedPostsPage: React.FC = () => {
   const { role, locale, t, pushToast } = useAdmin();
   const canModerate = role === 'super_admin' || role === 'moderator';
-  const [data, setData] = useState<{ kpis: Record<string, number>; items: PostItem[]; total: number } | null>(null);
+  const [data, setData] = useState<CursorEnvelope<PostItem, Record<string, number>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [privacy, setPrivacy] = useState('');
@@ -81,7 +81,7 @@ export const FeedPostsPage: React.FC = () => {
       if (search.trim()) p.set('q', search.trim());
       if (privacy) p.set('privacy', privacy);
       if (status) p.set('status', status);
-      const res = await adminApi<{ kpis: Record<string, number>; items: PostItem[]; total: number }>(`/content/posts?${p.toString()}`);
+      const res = await adminApi<CursorEnvelope<PostItem, Record<string, number>>>(`/content/posts?${p.toString()}`);
       setData(res);
     } catch (err) {
       pushToast((err as Error).message, 'error');
@@ -109,8 +109,11 @@ export const FeedPostsPage: React.FC = () => {
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await adminApi(`/content/posts/${deleteTarget.id}`, { method: 'DELETE' });
-      pushToast(`Post ${deleteTarget.postId} deleted.`, 'success');
+      await adminApi(`/content/posts/${deleteTarget.id}`, {
+        method: 'DELETE',
+        body: { reason: 'Removed from Feed & Posts moderation queue' },
+      });
+      pushToast(`Post ${deleteTarget.postId} soft-deleted and author notified.`, 'success');
       setDeleteTarget(null);
       void loadPosts();
     } catch (err) {
@@ -118,6 +121,7 @@ export const FeedPostsPage: React.FC = () => {
     }
   };
 
+  const pk = data?.meta.kpis;
   return (
     <div className="space-y-5">
       <div>
@@ -126,10 +130,10 @@ export const FeedPostsPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard label="POSTS" value={data ? formatNum(data.kpis.posts, locale) : '—'} subtext="total" delta={data ? `▲ +${data.kpis.postsToday} today` : ''} icon={<Image className="w-4 h-4" />} iconTone="indigo" />
-        <KpiCard label="LIKES" value={data ? formatNum(data.kpis.likes, locale) : '—'} subtext="total" delta={data ? `▲ +${formatNum(data.kpis.likesToday, locale)} today` : ''} icon={<Heart className="w-4 h-4" />} iconTone="rose" />
-        <KpiCard label="COMMENTS" value={data ? formatNum(data.kpis.comments, locale) : '—'} subtext="total" delta={data ? `▲ +${data.kpis.commentsToday} today` : ''} icon={<MessageSquare className="w-4 h-4" />} iconTone="cyan" />
-        <KpiCard label="REPORTS" value={data ? formatNum(data.kpis.reports, locale) : '—'} subtext="total" delta={data ? `▲ +${data.kpis.reportsToday} today` : ''} icon={<Flag className="w-4 h-4" />} iconTone="amber" />
+        <KpiCard label="POSTS" value={pk ? formatNum(pk.posts, locale) : '—'} subtext="total" delta={pk ? `▲ +${pk.postsToday} today` : ''} icon={<Image className="w-4 h-4" />} iconTone="indigo" />
+        <KpiCard label="LIKES" value={pk ? formatNum(pk.likes, locale) : '—'} subtext="total" delta={pk ? `▲ +${formatNum(pk.likesToday, locale)} today` : ''} icon={<Heart className="w-4 h-4" />} iconTone="rose" />
+        <KpiCard label="COMMENTS" value={pk ? formatNum(pk.comments, locale) : '—'} subtext="total" delta={pk ? `▲ +${pk.commentsToday} today` : ''} icon={<MessageSquare className="w-4 h-4" />} iconTone="cyan" />
+        <KpiCard label="REPORTS" value={pk ? formatNum(pk.reports, locale) : '—'} subtext="total" delta={pk ? `▲ +${pk.reportsToday} today` : ''} icon={<Flag className="w-4 h-4" />} iconTone="amber" />
       </div>
 
       <FilterAccordion>
@@ -164,7 +168,7 @@ export const FeedPostsPage: React.FC = () => {
           </button>
         </div>
 
-        {loading ? <TableSkeleton rows={5} /> : !data?.items.length ? <EmptyState /> : (
+        {loading ? <TableSkeleton rows={5} /> : !data?.data.length ? <EmptyState /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse">
               <thead>
@@ -180,7 +184,7 @@ export const FeedPostsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#243047] text-xs">
-                {data.items.map((p) => (
+                {data.data.map((p) => (
                   <tr key={p.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#1C2538]/50">
                     <td className="py-3 px-4"><CopyIdButton value={p.postId} /></td>
                     <td className="py-3 px-4">
@@ -258,7 +262,7 @@ export const FeedPostsPage: React.FC = () => {
 export const ShortsReelsPage: React.FC = () => {
   const { role, locale, t, pushToast } = useAdmin();
   const canModerate = role === 'super_admin' || role === 'moderator';
-  const [data, setData] = useState<{ kpis: Record<string, number>; items: ShortItem[] } | null>(null);
+  const [data, setData] = useState<CursorEnvelope<ShortItem, Record<string, number>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [preview, setPreview] = useState<ShortItem | null>(null);
@@ -268,7 +272,7 @@ export const ShortsReelsPage: React.FC = () => {
     setLoading(true);
     try {
       const q = search.trim() ? `?q=${encodeURIComponent(search.trim())}` : '';
-      const res = await adminApi<{ kpis: Record<string, number>; items: ShortItem[] }>(`/content/shorts${q}`);
+      const res = await adminApi<CursorEnvelope<ShortItem, Record<string, number>>>(`/content/shorts${q}`);
       setData(res);
     } catch (err) {
       pushToast((err as Error).message, 'error');
@@ -296,8 +300,11 @@ export const ShortsReelsPage: React.FC = () => {
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await adminApi(`/content/shorts/${deleteTarget.id}`, { method: 'DELETE' });
-      pushToast(`Short ${deleteTarget.shortId} deleted.`, 'success');
+      await adminApi(`/content/shorts/${deleteTarget.id}`, {
+        method: 'DELETE',
+        body: { reason: 'Removed from Shorts moderation queue' },
+      });
+      pushToast(`Short ${deleteTarget.shortId} soft-deleted.`, 'success');
       setDeleteTarget(null);
       void loadShorts();
     } catch (err) {
@@ -305,6 +312,7 @@ export const ShortsReelsPage: React.FC = () => {
     }
   };
 
+  const sk = data?.meta.kpis;
   return (
     <div className="space-y-5">
       <div>
@@ -313,10 +321,10 @@ export const ShortsReelsPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard label="POSTS" value={data ? formatNum(data.kpis.posts, locale) : '—'} subtext="total" delta={data ? `▲ +${data.kpis.postsToday} today` : ''} icon={<Clapperboard className="w-4 h-4" />} iconTone="violet" />
-        <KpiCard label="LIKES" value={data ? formatNum(data.kpis.likes, locale) : '—'} subtext="total" delta={data ? `▲ +${formatNum(data.kpis.likesToday, locale)} today` : ''} icon={<Heart className="w-4 h-4" />} iconTone="rose" />
-        <KpiCard label="COMMENTS" value={data ? formatNum(data.kpis.comments, locale) : '—'} subtext="total" delta={data ? `▲ +${data.kpis.commentsToday} today` : ''} icon={<MessageSquare className="w-4 h-4" />} iconTone="cyan" />
-        <KpiCard label="REPORTS" value={data ? formatNum(data.kpis.reports, locale) : '—'} subtext="total" delta={data ? `▲ +${data.kpis.reportsToday} today` : ''} icon={<Flag className="w-4 h-4" />} iconTone="amber" />
+        <KpiCard label="POSTS" value={sk ? formatNum(sk.posts, locale) : '—'} subtext="total" delta={sk ? `▲ +${sk.postsToday} today` : ''} icon={<Clapperboard className="w-4 h-4" />} iconTone="violet" />
+        <KpiCard label="LIKES" value={sk ? formatNum(sk.likes, locale) : '—'} subtext="total" delta={sk ? `▲ +${formatNum(sk.likesToday, locale)} today` : ''} icon={<Heart className="w-4 h-4" />} iconTone="rose" />
+        <KpiCard label="COMMENTS" value={sk ? formatNum(sk.comments, locale) : '—'} subtext="total" delta={sk ? `▲ +${sk.commentsToday} today` : ''} icon={<MessageSquare className="w-4 h-4" />} iconTone="cyan" />
+        <KpiCard label="REPORTS" value={sk ? formatNum(sk.reports, locale) : '—'} subtext="total" delta={sk ? `▲ +${sk.reportsToday} today` : ''} icon={<Flag className="w-4 h-4" />} iconTone="amber" />
       </div>
 
       <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-[#E5E7EB] dark:border-[#243047] overflow-hidden">
@@ -334,7 +342,7 @@ export const ShortsReelsPage: React.FC = () => {
           <DateRangeButton />
         </div>
 
-        {loading ? <TableSkeleton rows={5} /> : !data?.items.length ? <EmptyState /> : (
+        {loading ? <TableSkeleton rows={5} /> : !data?.data.length ? <EmptyState /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse">
               <thead>
@@ -350,7 +358,7 @@ export const ShortsReelsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#243047] text-xs">
-                {data.items.map((s) => (
+                {data.data.map((s) => (
                   <tr key={s.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#1C2538]/50">
                     <td className="py-3 px-4"><CopyIdButton value={s.shortId} /></td>
                     <td className="py-3 px-4">

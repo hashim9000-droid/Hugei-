@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { serverEnv } from '../config/env.ts';
 import type { AdminPrincipal, AdminRole } from './types.ts';
+import { sendError } from './envelope.ts';
 
 declare global {
   namespace Express {
@@ -136,17 +137,17 @@ export function verifyAdminAuth(req: Request, res: Response, next: NextFunction)
 
   if (serverEnv.isProduction) {
     if (!token) {
-      res.status(401).json({ error: 'Admin authentication required.' });
+      sendError(res, req, 401, 'UNAUTHORIZED', 'Admin authentication required.');
       return;
     }
     const payload = decodeJwtPayload(token);
     if (!payload || typeof payload.sub !== 'string') {
-      res.status(401).json({ error: 'Invalid admin ID token.' });
+      sendError(res, req, 401, 'UNAUTHORIZED', 'Invalid admin ID token.');
       return;
     }
     const exp = typeof payload.exp === 'number' ? payload.exp : 0;
     if (exp > 0 && exp * 1000 < Date.now()) {
-      res.status(401).json({ error: 'Admin ID token expired.' });
+      sendError(res, req, 401, 'UNAUTHORIZED', 'Admin ID token expired.');
       return;
     }
     const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
@@ -157,7 +158,7 @@ export function verifyAdminAuth(req: Request, res: Response, next: NextFunction)
         : null;
 
     if (!claimRole) {
-      res.status(403).json({ error: 'Forbidden: missing authorized admin role claim.' });
+      sendError(res, req, 403, 'FORBIDDEN', 'Missing authorized admin role claim.');
       return;
     }
 
@@ -167,6 +168,7 @@ export function verifyAdminAuth(req: Request, res: Response, next: NextFunction)
       email: email || 'admin@hugei.com',
       role: claimRole,
       avatarUrl: '/src/assets/images/creator_portrait_aarav_1798243614944.jpg',
+      authTime: typeof payload.auth_time === 'number' ? payload.auth_time * 1000 : undefined,
     };
     next();
     return;
@@ -188,6 +190,7 @@ export function verifyAdminAuth(req: Request, res: Response, next: NextFunction)
     email: `${role}@hugei.com`,
     role,
     avatarUrl: '/src/assets/images/creator_portrait_aarav_1798243614944.jpg',
+    authTime: Date.now(),
   };
   next();
 }
@@ -200,13 +203,17 @@ export function requirePermission(permission: AdminPermission) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const admin = req.admin;
     if (!admin) {
-      res.status(401).json({ error: 'Admin authentication required.' });
+      sendError(res, req, 401, 'UNAUTHORIZED', 'Admin authentication required.');
       return;
     }
     if (!hasPermission(admin.role, permission)) {
-      res.status(403).json({
-        error: `Forbidden: role '${admin.role}' lacks permission '${permission}'.`,
-      });
+      sendError(
+        res,
+        req,
+        403,
+        'FORBIDDEN',
+        `Your role (${admin.role}) does not have permission for this action.`
+      );
       return;
     }
     next();
@@ -217,13 +224,17 @@ export function requireAnyPermission(permissions: AdminPermission[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const admin = req.admin;
     if (!admin) {
-      res.status(401).json({ error: 'Admin authentication required.' });
+      sendError(res, req, 401, 'UNAUTHORIZED', 'Admin authentication required.');
       return;
     }
     if (!permissions.some((perm) => hasPermission(admin.role, perm))) {
-      res.status(403).json({
-        error: `Forbidden: role '${admin.role}' is not authorized for this resource.`,
-      });
+      sendError(
+        res,
+        req,
+        403,
+        'FORBIDDEN',
+        `Your role (${admin.role}) does not have permission for this action.`
+      );
       return;
     }
     next();
@@ -232,10 +243,7 @@ export function requireAnyPermission(permissions: AdminPermission[]) {
 
 /**
  * Step 5 of the security pipeline: Per-Admin-UID Token-Bucket Rate Limiter.
- * Tiers match spec:
- * - Standard reads: 120 req/min
- * - Mutations & exports: 30 req/min
- * - Financial approvals/rejections: 10 req/min
+ * Tiers: 120 req/min reads | 30 req/min mutations & exports | 10 req/min financial decisions
  */
 interface AdminBucket {
   tokens: number;
@@ -269,10 +277,14 @@ export function adminRateLimit(tier: 'read' | 'mutation' | 'finance') {
     if (bucket.tokens < 1) {
       const retryAfterSec = Math.max(1, Math.ceil((1 - bucket.tokens) / (refillPerMs * 1000)));
       res.setHeader('Retry-After', String(retryAfterSec));
-      res.status(429).json({
-        error: `Rate limit exceeded for ${tier} tier (${limitPerMin} req/min per admin UID).`,
-        retryAfterSec,
-      });
+      sendError(
+        res,
+        req,
+        429,
+        'RATE_LIMITED',
+        `Rate limit exceeded for ${tier} tier (${limitPerMin} req/min per admin UID).`,
+        { retryAfterSec }
+      );
       return;
     }
 
@@ -284,3 +296,4 @@ export function adminRateLimit(tier: 'read' | 'mutation' | 'finance') {
 export function getPermissionsForRole(role: AdminRole): AdminPermission[] {
   return Array.from(ROLE_PERMISSIONS[role]);
 }
+

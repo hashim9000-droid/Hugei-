@@ -50,7 +50,7 @@ export const ProfilePage: React.FC = () => {
   });
 
   useEffect(() => {
-    adminApi<{ name: string; email: string; avatarUrl: string; notifyWithdrawals: boolean; notifyReports: boolean; notifyDailyDigest: boolean; notifySecurityAlerts: boolean }>('/profile')
+    adminApi<{ name: string; email: string; avatarUrl: string; notifyWithdrawals: boolean; notifyReports: boolean; notifyDailyDigest: boolean; notifySecurityAlerts: boolean }>('/profile/me')
       .then((res) => {
         profileForm.reset({ name: res.name, email: res.email });
         setAvatarPreview(res.avatarUrl);
@@ -80,7 +80,7 @@ export const ProfilePage: React.FC = () => {
 
   const onSaveProfile = async (values: z.infer<typeof profileSchema>) => {
     try {
-      const updated = await adminApi<{ name: string; email: string; avatarUrl: string }>('/profile', {
+      const updated = await adminApi<{ name: string; email: string; avatarUrl: string }>('/profile/me', {
         method: 'PATCH',
         body: { ...values, avatarUrl: avatarPreview },
       });
@@ -93,7 +93,7 @@ export const ProfilePage: React.FC = () => {
 
   const onUpdatePassword = async (values: z.infer<typeof passwordSchema>) => {
     try {
-      await adminApi('/profile/password', { method: 'POST', body: values });
+      await adminApi('/profile/change-password', { method: 'POST', body: values });
       passwordForm.reset();
       pushToast('Password updated after server verification.', 'success');
     } catch (err) {
@@ -105,7 +105,7 @@ export const ProfilePage: React.FC = () => {
     const next = { ...prefs, [key]: !prefs[key] };
     setPrefs(next);
     try {
-      await adminApi('/profile', { method: 'PATCH', body: { [key]: next[key] } });
+      await adminApi('/profile/me', { method: 'PATCH', body: { [key]: next[key] } });
       pushToast('Notification preferences updated.', 'success');
     } catch (err) {
       pushToast((err as Error).message, 'error');

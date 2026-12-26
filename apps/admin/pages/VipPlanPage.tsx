@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAdmin } from '../core/AdminContext';
-import { adminApi } from '../core/apiClient';
+import { adminApi, type CursorEnvelope } from '../core/apiClient';
 import { formatNum, formatUsd } from '../core/i18n';
 import { ConfirmDialog, KpiCard, Modal } from '../components/AdminPrimitives';
 
@@ -53,7 +53,9 @@ type PlanFormValues = z.infer<typeof planSchema>;
 export const VipPlanPage: React.FC = () => {
   const { role, locale, t, pushToast } = useAdmin();
   const canEdit = role === 'super_admin' || role === 'finance';
-  const [data, setData] = useState<{ kpis: { totalSold: number; soldToday: number; totalEarned: number; earnedToday: number }; items: VipPlan[] } | null>(null);
+  const [data, setData] = useState<
+    CursorEnvelope<VipPlan, { totalSold: number; soldToday: number; totalEarned: number; earnedToday: number }> | null
+  >(null);
   const [search, setSearch] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
   const [pageSize, setPageSize] = useState(10);
@@ -71,7 +73,9 @@ export const VipPlanPage: React.FC = () => {
       const p = new URLSearchParams();
       if (search.trim()) p.set('q', search.trim());
       if (activeOnly) p.set('active', 'true');
-      const res = await adminApi<{ kpis: { totalSold: number; soldToday: number; totalEarned: number; earnedToday: number }; items: VipPlan[] }>(`/monetization/vip-plans?${p.toString()}`);
+      const res = await adminApi<
+        CursorEnvelope<VipPlan, { totalSold: number; soldToday: number; totalEarned: number; earnedToday: number }>
+      >(`/monetization/vip-plans?${p.toString()}`);
       setData(res);
     } catch (err) {
       pushToast((err as Error).message, 'error');
@@ -142,7 +146,8 @@ export const VipPlanPage: React.FC = () => {
     }
   };
 
-  const visiblePlans = (data?.items || []).slice(0, pageSize);
+  const visiblePlans = (data?.data || []).slice(0, pageSize);
+  const vk = data?.meta.kpis;
 
   return (
     <div className="space-y-5">
@@ -167,10 +172,10 @@ export const VipPlanPage: React.FC = () => {
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard label="Total VIP plan sold" value={data ? formatNum(data.kpis.totalSold, locale) : '—'} icon={<Crown className="w-4 h-4" />} iconTone="indigo" />
-        <KpiCard label="VIP plan sold today" value={data ? formatNum(data.kpis.soldToday, locale) : '—'} icon={<TrendingUp className="w-4 h-4" />} iconTone="cyan" />
-        <KpiCard label="Total earned" value={data ? formatUsd(data.kpis.totalEarned, locale) : '—'} icon={<DollarSign className="w-4 h-4" />} iconTone="emerald" />
-        <KpiCard label="Earned today" value={data ? formatUsd(data.kpis.earnedToday, locale) : '—'} icon={<Sparkles className="w-4 h-4" />} iconTone="amber" />
+        <KpiCard label="Total VIP plan sold" value={vk ? formatNum(vk.totalSold, locale) : '—'} icon={<Crown className="w-4 h-4" />} iconTone="indigo" />
+        <KpiCard label="VIP plan sold today" value={vk ? formatNum(vk.soldToday, locale) : '—'} icon={<TrendingUp className="w-4 h-4" />} iconTone="cyan" />
+        <KpiCard label="Total earned" value={vk ? formatUsd(vk.totalEarned, locale) : '—'} icon={<DollarSign className="w-4 h-4" />} iconTone="emerald" />
+        <KpiCard label="Earned today" value={vk ? formatUsd(vk.earnedToday, locale) : '—'} icon={<Sparkles className="w-4 h-4" />} iconTone="amber" />
       </div>
 
       {/* Toolbar */}

@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAdmin } from '../core/AdminContext';
-import { adminApi } from '../core/apiClient';
+import { adminApi, type CursorEnvelope } from '../core/apiClient';
 import { formatNum } from '../core/i18n';
 import { ConfirmDialog, Modal } from '../components/AdminPrimitives';
 
@@ -41,8 +41,8 @@ export const InterestsPage: React.FC = () => {
 
   const loadInterests = useCallback(async () => {
     try {
-      const res = await adminApi<{ items: InterestItem[] }>('/interests');
-      setItems(res.items);
+      const res = await adminApi<CursorEnvelope<InterestItem>>('/interests');
+      setItems(res.data);
     } catch (err) {
       pushToast((err as Error).message, 'error');
     }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Phone, PhoneCall, Video, CheckCircle2, PhoneMissed, Radio, Search, RotateCcw } from 'lucide-react';
 import { useAdmin } from '../core/AdminContext';
-import { adminApi } from '../core/apiClient';
+import { adminApi, type CursorEnvelope } from '../core/apiClient';
 import { formatDuration, formatNum } from '../core/i18n';
 import {
   CopyIdButton,
@@ -26,10 +26,10 @@ interface CallRow {
   startedAt: string;
 }
 
-interface CallsResponse {
-  kpis: { total: number; audio: number; video: number; connected: number; missed: number; ongoing: number };
-  items: CallRow[];
-}
+type CallsResponse = CursorEnvelope<
+  CallRow,
+  { total: number; audio: number; video: number; connected: number; missed: number; ongoing: number }
+>;
 
 export const CallHistoryPage: React.FC = () => {
   const { locale, t, pushToast } = useAdmin();
@@ -69,12 +69,12 @@ export const CallHistoryPage: React.FC = () => {
 
       {/* 6 KPI Cards (2x3 Grid) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <KpiCard label="Total calls" value={data ? formatNum(data.kpis.total, locale) : '—'} icon={<PhoneCall className="w-4 h-4" />} iconTone="indigo" />
-        <KpiCard label="Audio" value={data ? formatNum(data.kpis.audio, locale) : '—'} icon={<Phone className="w-4 h-4" />} iconTone="cyan" />
-        <KpiCard label="Video" value={data ? formatNum(data.kpis.video, locale) : '—'} icon={<Video className="w-4 h-4" />} iconTone="violet" />
-        <KpiCard label="Connected" value={data ? formatNum(data.kpis.connected, locale) : '—'} icon={<CheckCircle2 className="w-4 h-4" />} iconTone="emerald" />
-        <KpiCard label="Missed" value={data ? formatNum(data.kpis.missed, locale) : '—'} icon={<PhoneMissed className="w-4 h-4" />} iconTone="rose" />
-        <KpiCard label="Ongoing" value={data ? formatNum(data.kpis.ongoing, locale) : '—'} icon={<Radio className="w-4 h-4" />} iconTone="amber" />
+        <KpiCard label="Total calls" value={data?.meta.kpis ? formatNum(data.meta.kpis.total, locale) : '—'} icon={<PhoneCall className="w-4 h-4" />} iconTone="indigo" />
+        <KpiCard label="Audio" value={data?.meta.kpis ? formatNum(data.meta.kpis.audio, locale) : '—'} icon={<Phone className="w-4 h-4" />} iconTone="cyan" />
+        <KpiCard label="Video" value={data?.meta.kpis ? formatNum(data.meta.kpis.video, locale) : '—'} icon={<Video className="w-4 h-4" />} iconTone="violet" />
+        <KpiCard label="Connected" value={data?.meta.kpis ? formatNum(data.meta.kpis.connected, locale) : '—'} icon={<CheckCircle2 className="w-4 h-4" />} iconTone="emerald" />
+        <KpiCard label="Missed" value={data?.meta.kpis ? formatNum(data.meta.kpis.missed, locale) : '—'} icon={<PhoneMissed className="w-4 h-4" />} iconTone="rose" />
+        <KpiCard label="Ongoing" value={data?.meta.kpis ? formatNum(data.meta.kpis.ongoing, locale) : '—'} icon={<Radio className="w-4 h-4" />} iconTone="amber" />
       </div>
 
       <FilterAccordion defaultOpen>
@@ -108,7 +108,7 @@ export const CallHistoryPage: React.FC = () => {
           </button>
         </div>
 
-        {loading ? <TableSkeleton rows={5} /> : !data?.items.length ? <EmptyState /> : (
+        {loading ? <TableSkeleton rows={5} /> : !data?.data.length ? <EmptyState /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse">
               <thead>
@@ -124,7 +124,7 @@ export const CallHistoryPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#243047] text-xs">
-                {data.items.map((c) => (
+                {data.data.map((c) => (
                   <tr key={c.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#1C2538]/50">
                     <td className="py-3 px-4"><CopyIdButton value={c.historyId} /></td>
                     <td className="py-3 px-4"><CopyIdButton value={c.callId} /></td>

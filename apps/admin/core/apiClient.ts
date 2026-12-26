@@ -6,8 +6,36 @@ export function setAdminApiRole(role: AdminRole) {
   activeRoleHeader = role;
 }
 
-export function makeIdempotencyKey(prefix = 'adm'): string {
+export function makeIdempotencyKey(prefix = 'idem'): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export interface CursorEnvelope<T, TKpis = Record<string, number>> {
+  data: T[];
+  meta: {
+    limit: number;
+    nextCursor: string | null;
+    hasMore: boolean;
+    total?: number;
+    kpis?: TKpis;
+    scope?: 'all' | 'finance_only';
+    pendingCount?: number;
+    pendingAmountUsd?: number;
+  };
+}
+
+export class AdminApiError extends Error {
+  code: string;
+  requestId?: string;
+  status: number;
+
+  constructor(message: string, status: number, code = 'ERROR', requestId?: string) {
+    super(requestId ? `${message} (${requestId})` : message);
+    this.name = 'AdminApiError';
+    this.code = code;
+    this.requestId = requestId;
+    this.status = status;
+  }
 }
 
 export interface AdminRequestOptions {
@@ -18,8 +46,7 @@ export interface AdminRequestOptions {
 
 /**
  * Typed client adapter for /api/admin/v1/*.
- * Sends RBAC preview role header only in non-production environments;
- * production authentication relies strictly on Firebase ID tokens with custom claims.
+ * Supports Cursor Pagination Envelope ({ data, meta }) and Standard Error Envelope ({ error: { code, message, requestId } }).
  */
 export async function adminApi<T>(path: string, options: AdminRequestOptions = {}): Promise<T> {
   const res = await fetch(`/api/admin/v1${path}`, {
@@ -33,8 +60,15 @@ export async function adminApi<T>(path: string, options: AdminRequestOptions = {
   });
 
   if (!res.ok) {
-    const payload = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(payload?.error || `Request failed (${res.status})`);
+    const payload = await res.json().catch(() => null);
+    const errObj = payload?.error;
+    if (errObj && typeof errObj === 'object' && typeof errObj.message === 'string') {
+      throw new AdminApiError(errObj.message, res.status, errObj.code || 'ERROR', errObj.requestId);
+    }
+    throw new AdminApiError(
+      typeof errObj === 'string' ? errObj : res.statusText || `Request failed (${res.status})`,
+      res.status
+    );
   }
 
   return (await res.json()) as T;

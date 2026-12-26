@@ -14,7 +14,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useAdmin } from '../core/AdminContext';
-import { adminApi } from '../core/apiClient';
+import { adminApi, type CursorEnvelope } from '../core/apiClient';
 import { formatNum, formatUsd } from '../core/i18n';
 import {
   CopyIdButton,
@@ -50,13 +50,7 @@ interface UserRow {
   canModerate: boolean;
 }
 
-interface UsersResponse {
-  kpis: { total: number; active: number; blocked: number; verified: number };
-  items: UserRow[];
-  total: number;
-  pageSize: number;
-  nextCursor: string | null;
-}
+type UsersResponse = CursorEnvelope<UserRow, { total: number; active: number; blocked: number; verified: number }>;
 
 export const UsersPage: React.FC = () => {
   const { locale, role, t, pushToast } = useAdmin();
@@ -65,7 +59,8 @@ export const UsersPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [pageSize, setPageSize] = useState(10);
-  const [cursor, setCursor] = useState(0);
+  const [cursorStack, setCursorStack] = useState<string[]>([]);
+  const activeCursor = cursorStack[cursorStack.length - 1] || '';
   const [statusFilter, setStatusFilter] = useState('');
   const [verifiedFilter, setVerifiedFilter] = useState('');
   const [genderFilter, setGenderFilter] = useState('');
@@ -76,7 +71,7 @@ export const UsersPage: React.FC = () => {
   useEffect(() => {
     const id = window.setTimeout(() => {
       setDebouncedQ(search);
-      setCursor(0);
+      setCursorStack([]);
     }, 220);
     return () => window.clearTimeout(id);
   }, [search]);
@@ -84,10 +79,8 @@ export const UsersPage: React.FC = () => {
   const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({
-        pageSize: String(pageSize),
-        cursor: String(cursor),
-      });
+      const params = new URLSearchParams({ limit: String(pageSize) });
+      if (activeCursor) params.set('cursor', activeCursor);
       if (debouncedQ) params.set('q', debouncedQ);
       if (statusFilter) params.set('status', statusFilter);
       if (verifiedFilter) params.set('verified', verifiedFilter);
@@ -100,7 +93,7 @@ export const UsersPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [pageSize, cursor, debouncedQ, statusFilter, verifiedFilter, genderFilter, countryFilter, pushToast]);
+  }, [pageSize, activeCursor, debouncedQ, statusFilter, verifiedFilter, genderFilter, countryFilter, pushToast]);
 
   useEffect(() => {
     void loadUsers();
@@ -110,7 +103,7 @@ export const UsersPage: React.FC = () => {
     try {
       await adminApi(`/users/${u.id}/status`, {
         method: 'PATCH',
-        body: { verified: !u.verified },
+        body: { isVerified: !u.verified, reason: !u.verified ? 'Verified by admin' : 'Verification revoked' },
       });
       pushToast(`${u.name} ${!u.verified ? 'verified' : 'unverified'}.`, 'success');
       void loadUsers();
@@ -121,12 +114,12 @@ export const UsersPage: React.FC = () => {
 
   const handleToggleBlock = async (u: UserRow) => {
     try {
-      const nextStatus = u.status === 'blocked' ? 'active' : 'blocked';
+      const willBlock = u.status !== 'blocked';
       await adminApi(`/users/${u.id}/status`, {
         method: 'PATCH',
-        body: { status: nextStatus },
+        body: { isBlocked: willBlock, reason: willBlock ? 'Blocked via admin workspace' : 'Unblocked via admin workspace' },
       });
-      pushToast(`${u.name} ${nextStatus === 'blocked' ? 'blocked' : 'unblocked'}.`, 'success');
+      pushToast(`${u.name} ${willBlock ? 'blocked' : 'unblocked'}.`, 'success');
       void loadUsers();
     } catch (err) {
       pushToast((err as Error).message, 'error');
@@ -157,7 +150,7 @@ export const UsersPage: React.FC = () => {
     setVerifiedFilter('');
     setGenderFilter('');
     setCountryFilter('');
-    setCursor(0);
+    setCursorStack([]);
   };
 
   return (
@@ -165,23 +158,23 @@ export const UsersPage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">{t('nav_users')}</h1>
         <p className="mt-1 text-sm text-[#64748B] dark:text-[#94A3B8]">
-          Server-paginated directory with RBAC-masked contact details and audited moderation actions
+          Cursor-paginated directory with RBAC-masked contact details and audited moderation actions
         </p>
       </div>
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard label="Total users" value={data ? formatNum(data.kpis.total, locale) : '—'} icon={<Users className="w-4 h-4" />} iconTone="indigo" />
-        <KpiCard label="Total active users" value={data ? formatNum(data.kpis.active, locale) : '—'} icon={<UserCheck className="w-4 h-4" />} iconTone="emerald" />
-        <KpiCard label="Total blocked users" value={data ? formatNum(data.kpis.blocked, locale) : '—'} icon={<UserX className="w-4 h-4" />} iconTone="rose" />
-        <KpiCard label="Total verified users" value={data ? formatNum(data.kpis.verified, locale) : '—'} icon={<BadgeCheck className="w-4 h-4" />} iconTone="cyan" />
+        <KpiCard label="Total users" value={data?.meta.kpis ? formatNum(data.meta.kpis.total, locale) : '—'} icon={<Users className="w-4 h-4" />} iconTone="indigo" />
+        <KpiCard label="Total active users" value={data?.meta.kpis ? formatNum(data.meta.kpis.active, locale) : '—'} icon={<UserCheck className="w-4 h-4" />} iconTone="emerald" />
+        <KpiCard label="Total blocked users" value={data?.meta.kpis ? formatNum(data.meta.kpis.blocked, locale) : '—'} icon={<UserX className="w-4 h-4" />} iconTone="rose" />
+        <KpiCard label="Total verified users" value={data?.meta.kpis ? formatNum(data.meta.kpis.verified, locale) : '—'} icon={<BadgeCheck className="w-4 h-4" />} iconTone="cyan" />
       </div>
 
       {/* Collapsible Filters */}
       <FilterAccordion>
         <select
           value={statusFilter}
-          onChange={(e) => { setStatusFilter(e.target.value); setCursor(0); }}
+          onChange={(e) => { setStatusFilter(e.target.value); setCursorStack([]); }}
           className="px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-xs text-[#0F172A] dark:text-[#F8FAFC]"
         >
           <option value="">All Statuses</option>
@@ -190,7 +183,7 @@ export const UsersPage: React.FC = () => {
         </select>
         <select
           value={verifiedFilter}
-          onChange={(e) => { setVerifiedFilter(e.target.value); setCursor(0); }}
+          onChange={(e) => { setVerifiedFilter(e.target.value); setCursorStack([]); }}
           className="px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-xs text-[#0F172A] dark:text-[#F8FAFC]"
         >
           <option value="">All Verification</option>
@@ -199,7 +192,7 @@ export const UsersPage: React.FC = () => {
         </select>
         <select
           value={genderFilter}
-          onChange={(e) => { setGenderFilter(e.target.value); setCursor(0); }}
+          onChange={(e) => { setGenderFilter(e.target.value); setCursorStack([]); }}
           className="px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-xs text-[#0F172A] dark:text-[#F8FAFC]"
         >
           <option value="">All Genders</option>
@@ -208,7 +201,7 @@ export const UsersPage: React.FC = () => {
         </select>
         <select
           value={countryFilter}
-          onChange={(e) => { setCountryFilter(e.target.value); setCursor(0); }}
+          onChange={(e) => { setCountryFilter(e.target.value); setCursorStack([]); }}
           className="px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-xs text-[#0F172A] dark:text-[#F8FAFC]"
         >
           <option value="">All Countries</option>
@@ -228,7 +221,7 @@ export const UsersPage: React.FC = () => {
         <div className="p-4 border-b border-[#E5E7EB] dark:border-[#243047] flex flex-wrap items-center gap-2.5">
           <select
             value={pageSize}
-            onChange={(e) => { setPageSize(Number(e.target.value)); setCursor(0); }}
+            onChange={(e) => { setPageSize(Number(e.target.value)); setCursorStack([]); }}
             className="px-2.5 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC] tabular-nums"
           >
             <option value={10}>10</option>
@@ -270,7 +263,7 @@ export const UsersPage: React.FC = () => {
         {/* Table */}
         {loading ? (
           <TableSkeleton rows={6} />
-        ) : !data?.items.length ? (
+        ) : !data?.data.length ? (
           <EmptyState actionLabel={t('clear')} onAction={resetFilters} />
         ) : (
           <div className="overflow-x-auto">
@@ -289,7 +282,7 @@ export const UsersPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#243047] text-xs">
-                {data.items.map((u) => {
+                {data.data.map((u) => {
                   const pii = revealedPii[u.id];
                   return (
                     <tr key={u.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#1C2538]/50 transition-colors">
@@ -356,13 +349,13 @@ export const UsersPage: React.FC = () => {
         {data && (
           <div className="px-4 py-3 border-t border-[#E5E7EB] dark:border-[#243047] flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
             <span className="tabular-nums">
-              {t('showing')} {data.items.length ? cursor + 1 : 0}–{Math.min(cursor + pageSize, data.total)} {t('of')} {data.total}
+              {t('showing')} {data.data.length} {t('of')} {data.meta.total ?? data.data.length} · Page {cursorStack.length + 1}
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                disabled={cursor === 0}
-                onClick={() => setCursor((c) => Math.max(0, c - pageSize))}
+                disabled={cursorStack.length === 0}
+                onClick={() => setCursorStack((s) => s.slice(0, -1))}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#243047] disabled:opacity-40 hover:bg-[#F4F6FB] dark:hover:bg-[#1C2538]"
               >
                 <ChevronLeft className="w-3.5 h-3.5 rtl-mirror" />
@@ -370,8 +363,11 @@ export const UsersPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={!data.nextCursor}
-                onClick={() => setCursor(Number(data.nextCursor || 0))}
+                disabled={!data.meta.hasMore || !data.meta.nextCursor}
+                onClick={() => {
+                  const next = data.meta.nextCursor;
+                  if (next) setCursorStack((s) => [...s, next]);
+                }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#243047] disabled:opacity-40 hover:bg-[#F4F6FB] dark:hover:bg-[#1C2538]"
               >
                 <span>{t('next')}</span>

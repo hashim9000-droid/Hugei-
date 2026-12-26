@@ -37,10 +37,11 @@ async function bootstrap() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key, X-Firebase-AppCheck, X-Hugei-Signature');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key, X-Firebase-AppCheck, X-Hugei-Signature, X-Request-Id');
+      res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, X-RateLimit-Tier, X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     } else if (origin && !isOriginAllowed(origin)) {
-      res.status(403).json({ error: 'Origin not allowed by CORS policy' });
+      res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Origin not allowed by CORS policy' } });
       return;
     }
     if (req.method === 'OPTIONS') {
@@ -61,15 +62,16 @@ async function bootstrap() {
     })
   );
 
-  // Mount server-only Admin API under /api/admin/v1 (dedicated RBAC + Audit Log pipeline)
+  // Mount server-only Admin API under both /api/admin/v1 and /server/admin/v1 spec alias
   app.use('/api/admin/v1', adminRouter);
+  app.use('/server/admin/v1', adminRouter);
 
   // Mount server-only API & SSE routes under /api
   app.use('/api', apiRouter);
 
   // JSON 404 for unknown API paths
   app.use('/api/*', (_req, res) => {
-    res.status(404).json({ error: 'API route not found' });
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'API route not found' } });
   });
 
   if (!isProduction) {

@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { Search, Plus, Layers, Activity, CheckCircle2, Clock, StopCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Search, Plus, Layers, Activity, CheckCircle2, Clock, StopCircle, Check, X } from 'lucide-react';
 import { useAdmin } from '../core/AdminContext';
-import { adminApi } from '../core/apiClient';
+import { adminApi, type CursorEnvelope } from '../core/apiClient';
 import { findNavItem } from '../core/navConfig';
 import type { AdminRouteId } from '../core/types';
 import { ConfirmDialog, KpiCard, Modal, StatusText } from '../components/AdminPrimitives';
@@ -11,18 +11,34 @@ interface ModuleRow {
   primary: string;
   secondary: string;
   metric: string;
-  status: 'Active' | 'Pending' | 'Review';
+  status: 'Active' | 'Pending' | 'Review' | 'Ended' | 'Approved' | 'Rejected' | 'Resolved' | 'Dismissed';
   updated: string;
+  raw?: Record<string, unknown>;
 }
+
+const SUPPORT_MANAGE_ROUTES: AdminRouteId[] = [
+  'report-management',
+  'flagged-content',
+  'report-reasons',
+  'feedback-types',
+  'feedback',
+];
+
+const API_BACKED_ROUTES: AdminRouteId[] = [
+  'verification',
+  'staff',
+  'access-role',
+  'live-streams',
+  'coin-plan',
+  'gifts',
+  'wallet-history',
+  'report-management',
+];
 
 const MODULE_PRESETS: Partial<Record<AdminRouteId, { subtitle: string; rows: ModuleRow[] }>> = {
   verification: {
-    subtitle: 'Review creator identity requests and issue verified checkmarks',
-    rows: [
-      { id: 'VER-301', primary: 'Tariq Al-Mansoor', secondary: '@tariq_live · Creator ID', metric: '48K followers', status: 'Pending', updated: '12m ago' },
-      { id: 'VER-302', primary: 'Zara Khan', secondary: '@zara_k · Public Figure', metric: '92K followers', status: 'Review', updated: '1h ago' },
-      { id: 'VER-303', primary: 'Nadia Karim', secondary: '@nadia_erbil · Musician', metric: '114K followers', status: 'Active', updated: '3h ago' },
-    ],
+    subtitle: 'Review creator identity requests, inspect signed document metadata, and dispatch notifications',
+    rows: [],
   },
   'verification-documents': {
     subtitle: 'Encrypted KYC document review queue stored behind signed URLs',
@@ -32,46 +48,32 @@ const MODULE_PRESETS: Partial<Record<AdminRouteId, { subtitle: string; rows: Mod
     ],
   },
   'access-role': {
-    subtitle: 'Configure server-enforced RBAC roles and granular API permissions',
-    rows: [
-      { id: 'ROLE-01', primary: 'super_admin', secondary: 'Full workspace + financial + staff management', metric: '15 permissions', status: 'Active', updated: 'System' },
-      { id: 'ROLE-02', primary: 'moderator', secondary: 'Users, content review, reports, call logs', metric: '9 permissions', status: 'Active', updated: 'System' },
-      { id: 'ROLE-03', primary: 'finance', secondary: 'Analytics, VIP plans, withdrawals, audit logs', metric: '10 permissions', status: 'Active', updated: 'System' },
-      { id: 'ROLE-04', primary: 'support', secondary: 'Read-only directory, calls, feedback, tickets', metric: '6 permissions', status: 'Active', updated: 'System' },
-    ],
+    subtitle: 'Server-enforced RBAC roles and custom-claim permission matrix',
+    rows: [],
   },
   staff: {
-    subtitle: 'Manage internal operators and Firebase custom claim assignments',
-    rows: [
-      { id: 'STF-01', primary: 'Hashim Neama', secondary: 'hashim.neama.996zx@gmail.com', metric: 'super_admin', status: 'Active', updated: 'Online' },
-      { id: 'STF-02', primary: 'Lina Tariq', secondary: 'lina@hugei.com', metric: 'moderator', status: 'Active', updated: '18m ago' },
-      { id: 'STF-03', primary: 'Omar Haddad', secondary: 'omar@hugei.com', metric: 'finance', status: 'Active', updated: '1h ago' },
-      { id: 'STF-04', primary: 'Maya Khalil', secondary: 'maya@hugei.com', metric: 'support', status: 'Active', updated: '2h ago' },
-    ],
+    subtitle: 'Manage internal operators and Firebase custom claim role mappings',
+    rows: [],
   },
   'live-streams': {
-    subtitle: 'Monitor active SFU broadcast rooms, viewer concurrency, and gift flow',
-    rows: [
-      { id: 'LIV-901', primary: 'Tokyo Midnight Walk', secondary: 'Host: Yuki Tanaka', metric: '1,420 viewers', status: 'Active', updated: 'Live 42m' },
-      { id: 'LIV-902', primary: 'Alpine Shoot Q&A', secondary: 'Host: Sophia Martinez', metric: '980 viewers', status: 'Active', updated: 'Live 18m' },
-      { id: 'LIV-903', primary: 'Acoustic Rooftop Set', secondary: 'Host: Emre Kaya', metric: '612 viewers', status: 'Review', updated: 'Live 1h 05m' },
-    ],
+    subtitle: 'Monitor active SFU broadcast rooms, viewer concurrency, gifts, and terminate streams',
+    rows: [],
   },
   'coin-plan': {
-    subtitle: 'Manage purchasable coin packs and platform commission margins',
-    rows: [
-      { id: 'CN-100', primary: 'Starter Pack', secondary: '100 Coins + 10 bonus', metric: '$0.99', status: 'Active', updated: '14,200 sold' },
-      { id: 'CN-500', primary: 'Creator Pack', secondary: '500 Coins + 75 bonus', metric: '$4.99', status: 'Active', updated: '8,910 sold' },
-      { id: 'CN-2500', primary: 'Spotlight Pack', secondary: '2,500 Coins + 500 bonus', metric: '$19.99', status: 'Active', updated: '3,412 sold' },
-    ],
+    subtitle: 'Manage purchasable coin packages and live store availability',
+    rows: [],
+  },
+  gifts: {
+    subtitle: 'Manage virtual gift catalog prices and streaming FX tiers',
+    rows: [],
+  },
+  'wallet-history': {
+    subtitle: 'Read-only immutable wallet transaction ledger including automatic withdrawal refunds',
+    rows: [],
   },
   'report-management': {
-    subtitle: 'Prioritized safety moderation queue across posts, reels, live rooms, and accounts',
-    rows: [
-      { id: 'RPT-512', primary: 'Spam / Misleading Link', secondary: 'Target: PST-98414 · 6 reports', metric: 'High priority', status: 'Pending', updated: '8m ago' },
-      { id: 'RPT-511', primary: 'Copyright Audio Claim', secondary: 'Target: SHR-5505 · 5 reports', metric: 'Medium', status: 'Review', updated: '34m ago' },
-      { id: 'RPT-510', primary: 'Harassment Report', secondary: 'Target: @lucas_vibe · 4 reports', metric: 'Escalated', status: 'Pending', updated: '1h ago' },
-    ],
+    subtitle: 'Prioritized safety moderation queue preserving strict reporter anonymity',
+    rows: [],
   },
   settings: {
     subtitle: 'Global platform configuration, AdMob intervals, Remote Config flags, and security controls',
@@ -84,18 +86,14 @@ const MODULE_PRESETS: Partial<Record<AdminRouteId, { subtitle: string; rows: Mod
   },
 };
 
-const SUPPORT_MANAGE_ROUTES: AdminRouteId[] = [
-  'report-management',
-  'flagged-content',
-  'report-reasons',
-  'feedback-types',
-  'feedback',
-];
-
 export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ routeId }) => {
   const { role, t, pushToast } = useAdmin();
   const canForceEnd = routeId === 'live-streams' && (role === 'super_admin' || role === 'moderator');
-  const isReadOnly = role === 'support' && !SUPPORT_MANAGE_ROUTES.includes(routeId);
+  const isReadOnly =
+    routeId === 'wallet-history' ||
+    (role === 'support' && !SUPPORT_MANAGE_ROUTES.includes(routeId));
+  const isApiBacked = API_BACKED_ROUTES.includes(routeId);
+
   const [forceEndTarget, setForceEndTarget] = useState<ModuleRow | null>(null);
   const meta = findNavItem(routeId);
   const title = meta ? t(meta.labelKey, meta.fallbackLabel) : routeId;
@@ -104,7 +102,6 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
     rows: [
       { id: `${routeId.slice(0, 3).toUpperCase()}-101`, primary: `${title} Primary Entry`, secondary: 'Configured via server adapter', metric: '1,240 refs', status: 'Active', updated: 'Today' },
       { id: `${routeId.slice(0, 3).toUpperCase()}-102`, primary: `${title} Secondary Entry`, secondary: 'Awaiting scheduled review', metric: '482 refs', status: 'Pending', updated: 'Yesterday' },
-      { id: `${routeId.slice(0, 3).toUpperCase()}-103`, primary: `${title} Regional Rule`, secondary: 'Multi-locale enabled (12 langs)', metric: '96% coverage', status: 'Active', updated: '2d ago' },
     ],
   };
 
@@ -114,10 +111,120 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
 
-  React.useEffect(() => {
-    setRows(preset.rows);
+  const loadFromApi = useCallback(async () => {
+    if (!isApiBacked) {
+      setRows(preset.rows);
+      return;
+    }
+    try {
+      if (routeId === 'verification') {
+        const res = await adminApi<CursorEnvelope<{ id: string; userName: string; username: string; category: string; followers: number; documentType: string; documentMeta: string; status: 'pending' | 'approved' | 'rejected' }>>('/verifications');
+        setRows(
+          res.data.map((v) => ({
+            id: v.id,
+            primary: v.userName,
+            secondary: `@${v.username} · ${v.documentType} (${v.documentMeta})`,
+            metric: `${v.followers.toLocaleString()} followers`,
+            status: v.status === 'approved' ? 'Approved' : v.status === 'rejected' ? 'Rejected' : 'Pending',
+            updated: v.category,
+            raw: v as unknown as Record<string, unknown>,
+          }))
+        );
+      } else if (routeId === 'staff') {
+        const res = await adminApi<CursorEnvelope<{ id: string; name: string; email: string; role: string; status: string; lastActive: string }>>('/staff');
+        setRows(
+          res.data.map((s) => ({
+            id: s.id,
+            primary: s.name,
+            secondary: s.email,
+            metric: s.role,
+            status: s.status === 'active' ? 'Active' : 'Review',
+            updated: s.lastActive,
+          }))
+        );
+      } else if (routeId === 'access-role') {
+        const res = await adminApi<CursorEnvelope<{ id: string; name: string; permissionCount: number; staffCount: number }>>('/roles');
+        setRows(
+          res.data.map((r) => ({
+            id: r.id,
+            primary: r.name,
+            secondary: `${r.staffCount} assigned staff`,
+            metric: `${r.permissionCount} permissions`,
+            status: 'Active',
+            updated: 'Custom Claim',
+          }))
+        );
+      } else if (routeId === 'live-streams') {
+        const res = await adminApi<CursorEnvelope<{ streamId: string; title: string; hostName: string; viewers: number; giftsCoins: number; status: 'live' | 'ended' }>>('/live/active?includeEnded=true');
+        setRows(
+          res.data.map((l) => ({
+            id: l.streamId,
+            primary: l.title,
+            secondary: `Host: ${l.hostName}`,
+            metric: `${l.viewers.toLocaleString()} viewers · ${l.giftsCoins.toLocaleString()} coins`,
+            status: l.status === 'live' ? 'Active' : 'Ended',
+            updated: l.status === 'live' ? 'LIVE' : 'Terminated',
+          }))
+        );
+      } else if (routeId === 'coin-plan') {
+        const res = await adminApi<CursorEnvelope<{ id: string; name: string; coins: number; bonusCoins: number; priceUsd: number; active: boolean; soldCount: number }>>('/monetization/coin-plans');
+        setRows(
+          res.data.map((c) => ({
+            id: c.id,
+            primary: c.name,
+            secondary: `${c.coins.toLocaleString()} coins + ${c.bonusCoins.toLocaleString()} bonus`,
+            metric: `$${c.priceUsd.toFixed(2)}`,
+            status: c.active ? 'Active' : 'Review',
+            updated: `${c.soldCount.toLocaleString()} sold`,
+          }))
+        );
+      } else if (routeId === 'gifts') {
+        const res = await adminApi<CursorEnvelope<{ id: string; name: string; category: string; coinPrice: number; sentCount: number; active: boolean }>>('/monetization/gifts');
+        setRows(
+          res.data.map((g) => ({
+            id: g.id,
+            primary: g.name,
+            secondary: g.category,
+            metric: `${g.coinPrice.toLocaleString()} coins`,
+            status: g.active ? 'Active' : 'Review',
+            updated: `${g.sentCount.toLocaleString()} sent`,
+          }))
+        );
+      } else if (routeId === 'wallet-history') {
+        const res = await adminApi<CursorEnvelope<{ txId: string; userName: string; type: string; source: string; coins: number; amountUsd: number; referenceId: string }>>('/history/wallet');
+        setRows(
+          res.data.map((tx) => ({
+            id: tx.txId,
+            primary: `${tx.userName} · ${tx.type.toUpperCase()}`,
+            secondary: `${tx.source} · Ref: ${tx.referenceId}`,
+            metric: `$${tx.amountUsd.toFixed(2)} (${tx.coins.toLocaleString()} coins)`,
+            status: tx.type === 'refund' ? 'Pending' : 'Active',
+            updated: 'Immutable',
+          }))
+        );
+      } else if (routeId === 'report-management') {
+        const res = await adminApi<CursorEnvelope<{ id: string; reportId: string; targetType: string; targetId: string; reason: string; priority: string; reportCount: number; status: 'pending' | 'resolved' | 'dismissed' }>>('/reports');
+        setRows(
+          res.data.map((r) => ({
+            id: r.reportId,
+            primary: r.reason,
+            secondary: `${r.targetType}: ${r.targetId} · ${r.reportCount} reports (anon)`,
+            metric: r.priority.toUpperCase(),
+            status: r.status === 'resolved' ? 'Resolved' : r.status === 'dismissed' ? 'Dismissed' : 'Pending',
+            updated: r.status,
+            raw: r as unknown as Record<string, unknown>,
+          }))
+        );
+      }
+    } catch (err) {
+      pushToast((err as Error).message, 'error');
+    }
+  }, [isApiBacked, routeId, pushToast]);
+
+  useEffect(() => {
     setSearch('');
-  }, [routeId]);
+    void loadFromApi();
+  }, [routeId, role, loadFromApi]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -127,49 +234,123 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
     );
   }, [rows, search]);
 
-  const handleToggle = (id: string) => {
-    setRows((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: r.status === 'Active' ? 'Review' : 'Active' } : r))
-    );
-    pushToast(`Updated ${id} status.`, 'success');
-  };
-
-  const confirmForceEnd = async () => {
-    if (!forceEndTarget) return;
+  const handleToggle = async (row: ModuleRow) => {
     try {
-      await adminApi(`/live/${forceEndTarget.id}/force-end`, {
-        method: 'POST',
-        body: { reason: 'Ended from HUGEI Admin Workspace' },
-      });
-      setRows((prev) =>
-        prev.map((r) => (r.id === forceEndTarget.id ? { ...r, status: 'Review', updated: 'Ended' } : r))
-      );
-      pushToast(`Live stream ${forceEndTarget.id} force-ended and logged.`, 'success');
-      setForceEndTarget(null);
+      if (routeId === 'coin-plan') {
+        await adminApi(`/monetization/coin-plans/${row.id}`, {
+          method: 'PATCH',
+          body: { active: row.status !== 'Active' },
+        });
+        void loadFromApi();
+      } else if (routeId === 'gifts') {
+        await adminApi(`/monetization/gifts/${row.id}`, {
+          method: 'PATCH',
+          body: { active: row.status !== 'Active' },
+        });
+        void loadFromApi();
+      } else if (routeId === 'staff') {
+        await adminApi(`/staff/${row.id}`, {
+          method: 'PATCH',
+          body: { status: row.status === 'Active' ? 'disabled' : 'active' },
+        });
+        void loadFromApi();
+      } else {
+        setRows((prev) =>
+          prev.map((r) => (r.id === row.id ? { ...r, status: r.status === 'Active' ? 'Review' : 'Active' } : r))
+        );
+      }
+      pushToast(`Updated ${row.id} status.`, 'success');
     } catch (err) {
       pushToast((err as Error).message, 'error');
     }
   };
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleVerificationDecision = async (row: ModuleRow, decision: 'approved' | 'rejected') => {
+    try {
+      await adminApi(`/verifications/${row.id}/decision`, {
+        method: 'POST',
+        body: { decision, reason: decision === 'approved' ? 'Identity documents verified' : 'Insufficient documentation' },
+      });
+      pushToast(`Verification ${row.id} ${decision} and user notified.`, 'success');
+      void loadFromApi();
+    } catch (err) {
+      pushToast((err as Error).message, 'error');
+    }
+  };
+
+  const handleReportResolve = async (row: ModuleRow, status: 'resolved' | 'dismissed') => {
+    try {
+      await adminApi(`/reports/${row.id}/resolve`, {
+        method: 'POST',
+        body: { status, actionTaken: status === 'resolved' ? 'Action enforced by moderation' : 'Dismissed after review' },
+      });
+      pushToast(`Report ${row.id} marked ${status}.`, 'success');
+      void loadFromApi();
+    } catch (err) {
+      pushToast((err as Error).message, 'error');
+    }
+  };
+
+  const confirmForceEnd = async () => {
+    if (!forceEndTarget) return;
+    try {
+      await adminApi(`/live/${forceEndTarget.id}/terminate`, {
+        method: 'POST',
+        body: { reason: 'Terminated from HUGEI Admin Workspace' },
+      });
+      pushToast(`Live stream ${forceEndTarget.id} terminated and logged.`, 'success');
+      setForceEndTarget(null);
+      void loadFromApi();
+    } catch (err) {
+      pushToast((err as Error).message, 'error');
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    setRows((prev) => [
-      {
-        id: `${routeId.slice(0, 3).toUpperCase()}-${Math.floor(400 + Math.random() * 500)}`,
-        primary: newName.trim(),
-        secondary: newDesc.trim() || 'Created from Admin Workspace',
-        metric: 'New',
-        status: 'Active',
-        updated: 'Just now',
-      },
-      ...prev,
-    ]);
-    setNewName('');
-    setNewDesc('');
-    setCreateOpen(false);
-    pushToast(`Added new ${title} record.`, 'success');
+    try {
+      if (routeId === 'staff') {
+        await adminApi('/staff', {
+          method: 'POST',
+          body: { name: newName.trim(), email: newDesc.trim() || `${newName.trim().toLowerCase().replace(/\s+/g, '.')}@hugei.com`, role: 'support' },
+        });
+        void loadFromApi();
+      } else if (routeId === 'coin-plan') {
+        await adminApi('/monetization/coin-plans', {
+          method: 'POST',
+          body: { name: newName.trim(), coins: 1000, bonusCoins: 100, priceUsd: 9.99, active: true },
+        });
+        void loadFromApi();
+      } else if (routeId === 'gifts') {
+        await adminApi('/monetization/gifts', {
+          method: 'POST',
+          body: { name: newName.trim(), category: newDesc.trim() || 'Classic', coinPrice: 100, active: true },
+        });
+        void loadFromApi();
+      } else {
+        setRows((prev) => [
+          {
+            id: `${routeId.slice(0, 3).toUpperCase()}-${Math.floor(400 + Math.random() * 500)}`,
+            primary: newName.trim(),
+            secondary: newDesc.trim() || 'Created from Admin Workspace',
+            metric: 'New',
+            status: 'Active',
+            updated: 'Just now',
+          },
+          ...prev,
+        ]);
+      }
+      setNewName('');
+      setNewDesc('');
+      setCreateOpen(false);
+      pushToast(`Added new ${title} record.`, 'success');
+    } catch (err) {
+      pushToast((err as Error).message, 'error');
+    }
   };
+
+  const showAddButton = !isReadOnly && routeId !== 'verification' && routeId !== 'report-management' && routeId !== 'live-streams' && routeId !== 'access-role';
 
   return (
     <div className="space-y-5">
@@ -180,7 +361,7 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
             {preset.subtitle}{isReadOnly ? ' · Read-only' : ''}
           </p>
         </div>
-        {!isReadOnly && (
+        {showAddButton && (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
@@ -194,9 +375,9 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard label="Total records" value={String(rows.length)} icon={<Layers className="w-4 h-4" />} iconTone="indigo" />
-        <KpiCard label="Active" value={String(rows.filter((r) => r.status === 'Active').length)} icon={<CheckCircle2 className="w-4 h-4" />} iconTone="emerald" />
-        <KpiCard label="Pending / Review" value={String(rows.filter((r) => r.status !== 'Active').length)} icon={<Clock className="w-4 h-4" />} iconTone="amber" />
-        <KpiCard label="Sync health" value="Ready" icon={<Activity className="w-4 h-4" />} iconTone="cyan" />
+        <KpiCard label="Active / Resolved" value={String(rows.filter((r) => r.status === 'Active' || r.status === 'Approved' || r.status === 'Resolved').length)} icon={<CheckCircle2 className="w-4 h-4" />} iconTone="emerald" />
+        <KpiCard label="Pending / Review" value={String(rows.filter((r) => r.status === 'Pending' || r.status === 'Review').length)} icon={<Clock className="w-4 h-4" />} iconTone="amber" />
+        <KpiCard label="API Mode" value={isApiBacked ? 'Live' : 'Ready'} icon={<Activity className="w-4 h-4" />} iconTone="cyan" />
       </div>
 
       <div className="rounded-2xl bg-white dark:bg-[#131A2A] border border-[#E5E7EB] dark:border-[#243047] overflow-hidden">
@@ -233,10 +414,41 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
                   <td className="py-3 px-4 text-[#475569] dark:text-[#CBD5E1]">{row.secondary}</td>
                   <td className="py-3 px-4 tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">{row.metric}</td>
                   <td className="py-3 px-4">
-                    <StatusText tone={row.status === 'Active' ? 'success' : row.status === 'Pending' ? 'warning' : 'info'} label={row.status} />
+                    <StatusText
+                      tone={
+                        row.status === 'Active' || row.status === 'Approved' || row.status === 'Resolved'
+                          ? 'success'
+                          : row.status === 'Pending'
+                            ? 'warning'
+                            : row.status === 'Rejected' || row.status === 'Ended'
+                              ? 'danger'
+                              : 'info'
+                      }
+                      label={row.status}
+                    />
                   </td>
                   <td className="py-3 px-4 text-end">
                     <div className="inline-flex items-center gap-1.5">
+                      {routeId === 'verification' && row.status === 'Pending' && (
+                        <>
+                          <button type="button" onClick={() => void handleVerificationDecision(row, 'approved')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16A34A] text-white text-[11px] font-semibold">
+                            <Check className="w-3 h-3" /> Approve
+                          </button>
+                          <button type="button" onClick={() => void handleVerificationDecision(row, 'rejected')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EF4444] text-white text-[11px] font-semibold">
+                            <X className="w-3 h-3" /> Reject
+                          </button>
+                        </>
+                      )}
+                      {routeId === 'report-management' && row.status === 'Pending' && (
+                        <>
+                          <button type="button" onClick={() => void handleReportResolve(row, 'resolved')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16A34A] text-white text-[11px] font-semibold">
+                            <Check className="w-3 h-3" /> Resolve
+                          </button>
+                          <button type="button" onClick={() => void handleReportResolve(row, 'dismissed')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E5E7EB] dark:border-[#243047] text-[11px] font-semibold">
+                            Dismiss
+                          </button>
+                        </>
+                      )}
                       {canForceEnd && row.status === 'Active' && (
                         <button
                           type="button"
@@ -244,20 +456,21 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EF4444] text-white text-[11px] font-semibold hover:bg-[#DC2626]"
                         >
                           <StopCircle className="w-3 h-3" />
-                          <span>Force End</span>
+                          <span>Terminate</span>
                         </button>
                       )}
-                      {!isReadOnly ? (
+                      {!isReadOnly && !['verification', 'report-management', 'live-streams', 'access-role'].includes(routeId) && (
                         <button
                           type="button"
-                          onClick={() => handleToggle(row.id)}
+                          onClick={() => void handleToggle(row)}
                           className="px-3 py-1 rounded-lg border border-[#E5E7EB] dark:border-[#243047] text-[11px] font-semibold hover:border-[#5B6BFF] hover:text-[#5B6BFF]"
                         >
                           Toggle status
                         </button>
-                      ) : !canForceEnd ? (
+                      )}
+                      {isReadOnly && !canForceEnd && (
                         <span className="text-[11px] text-[#94A3B8]">Read-only</span>
-                      ) : null}
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -279,7 +492,9 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1.5">Details</label>
+            <label className="block text-xs font-semibold mb-1.5">
+              {routeId === 'staff' ? 'Email' : routeId === 'gifts' ? 'Category' : 'Details'}
+            </label>
             <input
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
@@ -299,9 +514,9 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
 
       <ConfirmDialog
         open={Boolean(forceEndTarget)}
-        title="Force-End Live Stream"
-        message={`Immediately terminate live stream ${forceEndTarget?.id} ("${forceEndTarget?.primary}")? Viewers will be notified and this action is recorded in the Audit Log.`}
-        confirmLabel="Force End"
+        title="Terminate Live Stream"
+        message={`Immediately terminate live stream ${forceEndTarget?.id} ("${forceEndTarget?.primary}") via RTC webhook? Viewers will be notified and this action is recorded in the Audit Log.`}
+        confirmLabel="Terminate"
         onConfirm={() => void confirmForceEnd()}
         onCancel={() => setForceEndTarget(null)}
       />
