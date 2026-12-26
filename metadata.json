@@ -1,0 +1,6 @@
+{
+  "name": "hugei",
+  "description": "hugei — a global social, chat, live-streaming, short-video, Stream Meet, and discovery super-app with 12 languages, automatic RTL/LTR, AdMob slots, server-only APIs, and locked Firestore security rules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

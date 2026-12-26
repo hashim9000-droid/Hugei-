@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Default Deny — Everything closed unless explicitly permitted below
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Lookup trusted /admins/{uid} document or verified bootstrap admin email
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (isEmailVerified() && request.auth.token.email == 'hashim.neama.996zx@gmail.com')
+      );
+    }
+
+    function hasValidLength(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    function isNotModifyingProtectedUserFields() {
+      // Users can NEVER directly alter verification, roles, coin balances, or counters
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'isVerified',
+        'role',
+        'coinBalance',
+        'followersCount',
+        'followingCount',
+        'subscriptionTier',
+        'isBanned',
+        'createdAt'
+      ]);
+    }
+
+    function isValidConversationData(data) {
+      return data.keys().hasAny(['memberIds'])
+        && data.memberIds is list
+        && data.memberIds.size() >= 2
+        && data.memberIds.size() <= 500
+        && data.memberIds[0] is string;
+    }
+
+    // Startup connection check (read-only single doc)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Trusted Admin membership lookup (server-only writes)
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list, write: if false;
+    }
+
+    // =========================================================================
+    // Public User Profiles (non-sensitive display fields only)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && hasValidLength(request.resource.data.username, 3, 30)
+        && !('role' in request.resource.data)
+        && !('isVerified' in request.resource.data)
+        && !('coinBalance' in request.resource.data)
+        && !('isBanned' in request.resource.data)
+        && !('subscriptionTier' in request.resource.data);
+      allow update: if isValidId(userId)
+        && (isAdmin() || (isOwner(userId) && isNotModifyingProtectedUserFields()));
+      allow delete: if false; // Handled exclusively by server DELETE /v1/account
+
+      // Private subcollection (email, phone, device tokens, settings)
+      match /private/{docId} {
+        allow read: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow write: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && !('role' in request.resource.data)
+          && !('coinBalance' in request.resource.data)
+          && !('isBanned' in request.resource.data);
+      }
+
+      // Discover preferences subcollection (owner only)
+      match /preferences/{docId} {
+        allow read, write: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      // Wallet & Ledger — READ ONLY for owner; ALL writes strictly SERVER-ONLY
+      match /wallet/{docId} {
+        allow read: if isValidId(userId) && isOwner(userId);
+        allow write: if false;
+      }
+
+      match /transactions/{txId} {
+        allow read: if isValidId(userId) && isOwner(userId);
+        allow write: if false;
+      }
+
+      // Blocked users list
+      match /blocks/{blockedId} {
+        allow read, write: if isValidId(userId) && isValidId(blockedId) && isOwner(userId);
+      }
+
+      // Notifications — Owner can read or mark as read; creation is SERVER-ONLY
+      match /notifications/{notifId} {
+        allow read: if isValidId(userId) && isOwner(userId);
+        allow update: if isValidId(userId) && isValidId(notifId)
+          && isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+          && request.resource.data.isRead is bool;
+        allow create, delete: if false;
+      }
+
+      // Saved posts
+      match /savedPosts/{postId} {
+        allow read: if isValidId(userId) && isOwner(userId);
+        allow create, delete: if isValidId(userId) && isValidId(postId) && isOwner(userId);
+        allow update: if false;
+      }
+    }
+
+    // =========================================================================
+    // Posts & Shorts
+    // =========================================================================
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn() && (
+        resource.data.visibility == 'public' ||
+        resource.data.authorId == request.auth.uid ||
+        isAdmin()
+        // Subscriber-only media access is verified by server signed URLs
+      );
+      allow list: if isSignedIn() && (
+        resource.data.visibility == 'public' ||
+        resource.data.authorId == request.auth.uid
+      );
+      allow create: if isValidId(postId)
+        && isSignedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && hasValidLength(request.resource.data.caption, 0, 2200)
+        && (!('visibility' in request.resource.data) || request.resource.data.visibility in ['public', 'subscribers'])
+        && (!('likesCount' in request.resource.data) || request.resource.data.likesCount == 0)
+        && (!('commentsCount' in request.resource.data) || request.resource.data.commentsCount == 0)
+        && (!('viewsCount' in request.resource.data) || request.resource.data.viewsCount == 0);
+      allow update: if isValidId(postId) && (
+        isAdmin() || (
+          isOwner(resource.data.authorId)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'authorId',
+            'likesCount',
+            'commentsCount',
+            'viewsCount',
+            'createdAt'
+          ])
+          && (!('caption' in request.resource.data) || hasValidLength(request.resource.data.caption, 0, 2200))
+        )
+      );
+      allow delete: if isValidId(postId) && (isOwner(resource.data.authorId) || isAdmin());
+
+      // Comments
+      match /comments/{commentId} {
+        allow read: if isValidId(postId) && isSignedIn();
+        allow create: if isValidId(postId) && isValidId(commentId)
+          && isSignedIn()
+          && request.resource.data.authorId == request.auth.uid
+          && hasValidLength(request.resource.data.text, 1, 1000)
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if false;
+        allow delete: if isValidId(postId) && isValidId(commentId)
+          && (isOwner(resource.data.authorId) || isAdmin());
+      }
+    }
+
+    match /shorts/{shortId} {
+      allow read: if isSignedIn();
+      allow create: if isValidId(shortId)
+        && isSignedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && (!('caption' in request.resource.data) || hasValidLength(request.resource.data.caption, 0, 1000))
+        && (!('likesCount' in request.resource.data) || request.resource.data.likesCount == 0)
+        && (!('commentsCount' in request.resource.data) || request.resource.data.commentsCount == 0)
+        && (!('viewsCount' in request.resource.data) || request.resource.data.viewsCount == 0);
+      allow update: if isValidId(shortId) && (
+        isAdmin() || (
+          isOwner(resource.data.authorId)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'authorId',
+            'likesCount',
+            'commentsCount',
+            'viewsCount',
+            'createdAt'
+          ])
+        )
+      );
+      allow delete: if isValidId(shortId) && (isOwner(resource.data.authorId) || isAdmin());
+    }
+
+    // =========================================================================
+    // Chats & Groups (Members only)
+    // =========================================================================
+    match /conversations/{conversationId} {
+      function isMember() {
+        return isSignedIn() && request.auth.uid in resource.data.memberIds;
+      }
+
+      allow get: if isValidId(conversationId) && isMember();
+      allow list: if isMember();
+      allow create: if isValidId(conversationId)
+        && isSignedIn()
+        && isValidConversationData(request.resource.data)
+        && request.auth.uid in request.resource.data.memberIds;
+      allow update: if isValidId(conversationId)
+        && isMember()
+        && isValidConversationData(request.resource.data);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isValidId(conversationId)
+          && isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds;
+        allow create: if isValidId(conversationId) && isValidId(messageId)
+          && isSignedIn()
+          && request.resource.data.senderId == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds
+          && (!('text' in request.resource.data) || hasValidLength(request.resource.data.text, 0, 2000));
+        allow update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // Live Streams & Stream Meet Metadata (tokens/gifts SERVER-ONLY)
+    // =========================================================================
+    match /liveStreams/{streamId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Managed via Server API & RTC webhooks
+
+      match /chat/{msgId} {
+        allow read: if isValidId(streamId) && isSignedIn();
+        allow create: if isValidId(streamId) && isValidId(msgId)
+          && isSignedIn()
+          && request.resource.data.senderId == request.auth.uid
+          && hasValidLength(request.resource.data.text, 1, 300);
+        allow update, delete: if false;
+      }
+    }
+
+    match /meetRooms/{roomId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+      allow write: if false; // Managed exclusively by Server API
+    }
+
+    // =========================================================================
+    // Discover / Swipes / Matches (Matching logic strictly SERVER-ONLY)
+    // =========================================================================
+    match /matches/{matchId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.userIds;
+      allow write: if false;
+    }
+
+    // Top-level server-only wallet/transactions aliases (defense-in-depth)
+    match /wallet/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list, write: if false;
+    }
+
+    match /transactions/{txId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // =========================================================================
+    // Reports & Moderation (Write-only via server API; Admin read)
+    // =========================================================================
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // =========================================================================
+    // Admin & System Config (Server-only)
+    // =========================================================================
+    match /admin/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Publicly visible user profile metadata without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_.]+$" },
+        "bio": { "type": "string", "maxLength": 300 },
+        "avatarUrl": { "type": "string", "maxLength": 512 },
+        "coverUrl": { "type": "string", "maxLength": 512 },
+        "gender": { "type": "string", "enum": ["male", "female", "other"] },
+        "isVerified": { "type": "boolean" },
+        "followersCount": { "type": "integer" },
+        "followingCount": { "type": "integer" },
+        "subscriptionTier": { "type": "string", "enum": ["free", "supporter", "pro"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "username", "isVerified", "followersCount", "followingCount", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner-only PII and account settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "locale": { "type": "string", "enum": ["ar", "en", "de", "fr", "es", "pt", "it", "tr", "fa", "ckb", "ur", "ru"] },
+        "themeMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "role": { "type": "string", "enum": ["user", "moderator", "admin"] },
+        "coinBalance": { "type": "integer" },
+        "isBanned": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "locale", "themeMode", "role", "coinBalance", "isBanned", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Social feed post with bounded caption and media URLs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caption": { "type": "string", "maxLength": 1000 },
+        "mediaUrls": { "type": "array" },
+        "hashtags": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["public", "subscribers"] },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "caption", "mediaUrls", "visibility", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "ShortVideo": {
+      "title": "ShortVideo",
+      "description": "Vertical short-form video entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caption": { "type": "string", "maxLength": 500 },
+        "mediaUrl": { "type": "string", "maxLength": 512 },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "caption", "mediaUrl", "likesCount", "commentsCount", "viewsCount", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment or nested reply on a post or short.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "parentCommentId": { "type": "string", "maxLength": 128 },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "text", "likesCount", "createdAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Immutable chat message scoped to conversation members.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "maxLength": 2000 },
+        "type": { "type": "string", "enum": ["text", "image", "audio", "system"] },
+        "mediaUrl": { "type": "string", "maxLength": 512 },
+        "audioDurationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "type", "createdAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Server-only wallet balance document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "coinBalance": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "coinBalance", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Server-only immutable wallet ledger transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["gift_send", "gift_receive", "deposit", "withdrawal"] },
+        "amount": { "type": "integer" },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "type", "amount", "idempotencyKey", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Owner-scoped user notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["likes", "comment", "follower", "subscribe", "report", "admin", "mention", "withdrawal", "verification", "deposit", "calls"] },
+        "message": { "type": "string", "maxLength": 300 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientId", "category", "message", "isRead", "createdAt"]
+    },
+    "DiscoverPreferences": {
+      "title": "DiscoverPreferences",
+      "description": "Owner-only matching preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "ageMin": { "type": "integer" },
+        "ageMax": { "type": "integer" },
+        "distanceKm": { "type": "integer" },
+        "verifiedOnly": { "type": "boolean" },
+        "interests": { "type": "array" },
+        "genders": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "ageMin", "ageMax", "distanceKm", "verifiedOnly", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserPublicProfile" },
+      "description": "Public profile records without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "UserPrivateInfo" },
+      "description": "Owner-only private PII, role, and settings."
+    },
+    "/users/{userId}/preferences/{docId}": {
+      "schema": { "$ref": "DiscoverPreferences" },
+      "description": "Owner-only Discover filter preferences."
+    },
+    "/users/{userId}/wallet/{docId}": {
+      "schema": { "$ref": "Wallet" },
+      "description": "Owner read-only, server-only write wallet balance."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "Transaction" },
+      "description": "Owner read-only, server-only write transaction ledger."
+    },
+    "/users/{userId}/blocks/{blockedId}": {
+      "schema": "BlockEntry",
+      "description": "Owner-managed blocked accounts list."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "Owner-readable notifications; only isRead can be updated by owner."
+    },
+    "/users/{userId}/savedPosts/{postId}": {
+      "schema": "SavedPost",
+      "description": "Owner-managed bookmarked posts."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "Post" },
+      "description": "Public or subscriber-gated feed posts."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "Comment" },
+      "description": "Post comments and nested replies."
+    },
+    "/shorts/{shortId}": {
+      "schema": { "$ref": "ShortVideo" },
+      "description": "Vertical short video catalog."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "ConversationMessage" },
+      "description": "Immutable chat messages restricted to members."
+    },
+    "/wallet/{userId}": {
+      "schema": { "$ref": "Wallet" },
+      "description": "Server-only wallet balance; client writes strictly denied."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "Transaction" },
+      "description": "Server-only immutable wallet ledger."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "Owner-scoped notifications."
+    },
+    "/liveStreams/{streamId}": {
+      "schema": "LiveStream",
+      "description": "Server-only live stream state."
+    },
+    "/liveStreams/{streamId}/chat/{msgId}": {
+      "schema": "LiveChatMessage",
+      "description": "Immutable live stream chat messages."
+    },
+    "/meetRooms/{roomId}": {
+      "schema": "MeetRoom",
+      "description": "Server-only Stream Meet room state."
+    },
+    "/matches/{matchId}": {
+      "schema": "Match",
+      "description": "Server-only mutual match records."
+    },
+    "/reports/{reportId}": {
+      "schema": "Report",
+      "description": "Server-only moderation report queue."
+    },
+    "/admin/{docId}": {
+      "schema": "AdminDoc",
+      "description": "Server-only admin configuration."
+    }
+  }
+}

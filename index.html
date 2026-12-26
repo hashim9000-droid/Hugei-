@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>hugei — Social, Live Streaming, Shorts & Discovery</title>
+    <meta name="description" content="Connect worldwide on hugei. Share posts and stories, watch vertical shorts, stream live with gifts, join video meetings, chat in real time, and discover new people." />
+    <meta property="og:title" content="hugei — Social, Live Streaming, Shorts & Discovery" />
+    <meta property="og:description" content="Connect worldwide on hugei. Share posts and stories, watch vertical shorts, stream live with gifts, join video meetings, chat in real time, and discover new people." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('hugei_theme_mode') || 'system';
+          var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', isDark);
+          var savedLocale = localStorage.getItem('hugei_locale');
+          var rtlLocales = ['ar', 'fa', 'ckb', 'ku', 'ur'];
+          var navLang = (navigator.language || 'en').split('-')[0].toLowerCase();
+          var locale = savedLocale || navLang || 'en';
+          document.documentElement.lang = locale;
+          document.documentElement.dir = rtlLocales.indexOf(locale) !== -1 ? 'rtl' : 'ltr';
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-white dark:bg-[#0B0F19] text-[#0F172A] dark:text-[#F8FAFC] antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

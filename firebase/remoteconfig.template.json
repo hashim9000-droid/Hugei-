@@ -1,0 +1,39 @@
+{
+  "parameters": {
+    "ads_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Master switch for AdMob native and full-screen video ad slots",
+      "valueType": "BOOLEAN"
+    },
+    "feed_ad_interval": {
+      "defaultValue": { "value": "4" },
+      "description": "Insert one Native Ad card after every N organic posts in Home Feed",
+      "valueType": "NUMBER"
+    },
+    "shorts_ad_interval": {
+      "defaultValue": { "value": "4" },
+      "description": "Insert one full-screen Ad slide after every N short videos in Shorts player",
+      "valueType": "NUMBER"
+    },
+    "ad_preload_ahead": {
+      "defaultValue": { "value": "2" },
+      "description": "Number of positions ahead to preload ad slots",
+      "valueType": "NUMBER"
+    },
+    "ad_timeout_ms": {
+      "defaultValue": { "value": "3000" },
+      "description": "Maximum time in ms before silently skipping an unfilled ad slot",
+      "valueType": "NUMBER"
+    },
+    "stream_meet_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Feature flag for Stream Meet multi-participant video rooms",
+      "valueType": "BOOLEAN"
+    },
+    "discover_daily_boost_limit": {
+      "defaultValue": { "value": "5" },
+      "description": "Maximum daily profile boosts per user",
+      "valueType": "NUMBER"
+    }
+  }
+}
