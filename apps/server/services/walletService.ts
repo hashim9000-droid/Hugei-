@@ -63,6 +63,9 @@ export async function sendGiftAtomically(params: {
   if (!gift) {
     return { ok: false, status: 400, error: 'Unknown gift item.' };
   }
+  if (senderUid === hostUid) {
+    return { ok: false, status: 400, error: 'Cannot send a gift to yourself.' };
+  }
   if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     return { ok: false, status: 400, error: 'Valid Idempotency-Key header is required.' };
   }

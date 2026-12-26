@@ -96,6 +96,11 @@ export const UsersPage: React.FC = () => {
   }, [pageSize, activeCursor, debouncedQ, statusFilter, verifiedFilter, genderFilter, countryFilter, pushToast]);
 
   useEffect(() => {
+    setRevealedPii({});
+    setSelectedUser(null);
+  }, [role]);
+
+  useEffect(() => {
     void loadUsers();
   }, [loadUsers, role]);
 
@@ -301,8 +306,8 @@ export const UsersPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-4 text-[#475569] dark:text-[#CBD5E1]">{u.gender}</td>
                       <td className="py-3 px-4">
-                        <div className="text-[#0F172A] dark:text-[#F8FAFC]">{pii ? pii.email : u.email}</div>
-                        <div className="text-[11px] text-[#64748B] tabular-nums">{pii ? pii.mobile : u.mobile}</div>
+                        <div className="text-[#0F172A] dark:text-[#F8FAFC]">{pii?.email || u.email}</div>
+                        <div className="text-[11px] text-[#64748B] tabular-nums">{pii?.mobile || u.mobile}</div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap text-[#475569] dark:text-[#CBD5E1]">
                         <span className="me-1.5">{u.countryFlag}</span>

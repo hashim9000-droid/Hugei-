@@ -17,6 +17,7 @@ export const AdminTopbar: React.FC = () => {
     adminProfile,
     role,
     setRole,
+    canAccess,
     t,
   } = useAdmin();
 
@@ -27,7 +28,7 @@ export const AdminTopbar: React.FC = () => {
     { id: 'n1', title: 'Withdrawal request WD-4021', time: '4m ago', target: 'withdraw-request' as const },
     { id: 'n2', title: 'New verification batch (12 pending)', time: '22m ago', target: 'verification' as const },
     { id: 'n3', title: 'Post PST-98412 reached 4 reports', time: '1h ago', target: 'report-management' as const },
-  ];
+  ].filter((n) => canAccess(n.target));
 
   return (
     <header className="sticky top-0 z-30 h-16 px-4 lg:px-6 flex items-center justify-between gap-4 bg-white/95 dark:bg-[#131A2A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#243047]">
@@ -107,7 +108,9 @@ export const AdminTopbar: React.FC = () => {
             className="relative p-2 rounded-xl text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F4F6FB] dark:hover:bg-[#1C2538] transition-colors"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-[#EF4444]" />
+            {notifications.length > 0 && (
+              <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-[#EF4444]" />
+            )}
           </button>
 
           {notifOpen && (
@@ -116,23 +119,27 @@ export const AdminTopbar: React.FC = () => {
               <div className="absolute end-0 mt-2 z-40 w-80 max-w-[90vw] rounded-2xl border border-[#E5E7EB] dark:border-[#243047] bg-white dark:bg-[#131A2A] shadow-xl p-2 animate-modal-pop">
                 <div className="px-3 py-2 border-b border-[#E5E7EB] dark:border-[#243047] flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Notifications</span>
-                  <span className="text-[11px] text-[#EF4444] font-semibold tabular-nums">3 unread</span>
+                  <span className="text-[11px] text-[#EF4444] font-semibold tabular-nums">{notifications.length} unread</span>
                 </div>
                 <div className="py-1">
-                  {notifications.map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => {
-                        navigate(n.target);
-                        setNotifOpen(false);
-                      }}
-                      className="w-full text-start px-3 py-2.5 rounded-xl hover:bg-[#F4F6FB] dark:hover:bg-[#1C2538] transition-colors"
-                    >
-                      <p className="text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">{n.title}</p>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">{n.time}</p>
-                    </button>
-                  ))}
+                  {notifications.length === 0 ? (
+                    <p className="px-3 py-4 text-xs text-[#64748B] text-center">No notifications for your role.</p>
+                  ) : (
+                    notifications.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(n.target);
+                          setNotifOpen(false);
+                        }}
+                        className="w-full text-start px-3 py-2.5 rounded-xl hover:bg-[#F4F6FB] dark:hover:bg-[#1C2538] transition-colors"
+                      >
+                        <p className="text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">{n.title}</p>
+                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">{n.time}</p>
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
             </>

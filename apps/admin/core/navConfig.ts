@@ -18,7 +18,7 @@ export const ADMIN_NAV_GROUPS: NavGroupDef[] = [
     fallbackLabel: 'User Management',
     items: [
       { id: 'users', labelKey: 'nav_users', fallbackLabel: 'Users', roles: [...ALL], icon: 'Users' },
-      { id: 'verification', labelKey: 'nav_verification', fallbackLabel: 'Verification', roles: ['super_admin', 'moderator', 'support'], icon: 'BadgeCheck', badgeCount: 12 },
+      { id: 'verification', labelKey: 'nav_verification', fallbackLabel: 'Verification', roles: ['super_admin', 'moderator'], icon: 'BadgeCheck', badgeCount: 12 },
       { id: 'verification-documents', labelKey: 'nav_verification_docs', fallbackLabel: 'Verification Documents', roles: ['super_admin', 'moderator'], icon: 'FileCheck2' },
     ],
   },

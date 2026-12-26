@@ -110,6 +110,11 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [newRole, setNewRole] = useState<'super_admin' | 'moderator' | 'finance' | 'support'>('support');
+  const [newCoins, setNewCoins] = useState('1000');
+  const [newBonusCoins, setNewBonusCoins] = useState('100');
+  const [newPriceUsd, setNewPriceUsd] = useState('9.99');
+  const [newCoinPrice, setNewCoinPrice] = useState('100');
 
   const loadFromApi = useCallback(async () => {
     if (!isApiBacked) {
@@ -254,6 +259,15 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
           body: { status: row.status === 'Active' ? 'disabled' : 'active' },
         });
         void loadFromApi();
+      } else if (routeId === 'settings') {
+        const nextActive = row.status !== 'Active';
+        await adminApi('/settings', {
+          method: 'PATCH',
+          body: { key: row.id, name: row.primary, enabled: nextActive },
+        });
+        setRows((prev) =>
+          prev.map((r) => (r.id === row.id ? { ...r, status: nextActive ? 'Active' : 'Review' } : r))
+        );
       } else {
         setRows((prev) =>
           prev.map((r) => (r.id === row.id ? { ...r, status: r.status === 'Active' ? 'Review' : 'Active' } : r))
@@ -313,19 +327,30 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
       if (routeId === 'staff') {
         await adminApi('/staff', {
           method: 'POST',
-          body: { name: newName.trim(), email: newDesc.trim() || `${newName.trim().toLowerCase().replace(/\s+/g, '.')}@hugei.com`, role: 'support' },
+          body: { name: newName.trim(), email: newDesc.trim() || `${newName.trim().toLowerCase().replace(/\s+/g, '.')}@hugei.com`, role: newRole },
         });
         void loadFromApi();
       } else if (routeId === 'coin-plan') {
         await adminApi('/monetization/coin-plans', {
           method: 'POST',
-          body: { name: newName.trim(), coins: 1000, bonusCoins: 100, priceUsd: 9.99, active: true },
+          body: {
+            name: newName.trim(),
+            coins: Math.max(1, Math.floor(Number(newCoins) || 1000)),
+            bonusCoins: Math.max(0, Math.floor(Number(newBonusCoins) || 0)),
+            priceUsd: Math.max(0.01, Number(newPriceUsd) || 9.99),
+            active: true,
+          },
         });
         void loadFromApi();
       } else if (routeId === 'gifts') {
         await adminApi('/monetization/gifts', {
           method: 'POST',
-          body: { name: newName.trim(), category: newDesc.trim() || 'Classic', coinPrice: 100, active: true },
+          body: {
+            name: newName.trim(),
+            category: newDesc.trim() || 'Classic',
+            coinPrice: Math.max(1, Math.floor(Number(newCoinPrice) || 100)),
+            active: true,
+          },
         });
         void loadFromApi();
       } else {
@@ -343,6 +368,11 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
       }
       setNewName('');
       setNewDesc('');
+      setNewRole('support');
+      setNewCoins('1000');
+      setNewBonusCoins('100');
+      setNewPriceUsd('9.99');
+      setNewCoinPrice('100');
       setCreateOpen(false);
       pushToast(`Added new ${title} record.`, 'success');
     } catch (err) {
@@ -429,7 +459,7 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
                   </td>
                   <td className="py-3 px-4 text-end">
                     <div className="inline-flex items-center gap-1.5">
-                      {routeId === 'verification' && row.status === 'Pending' && (
+                      {routeId === 'verification' && row.status === 'Pending' && (role === 'super_admin' || role === 'moderator') && (
                         <>
                           <button type="button" onClick={() => void handleVerificationDecision(row, 'approved')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16A34A] text-white text-[11px] font-semibold">
                             <Check className="w-3 h-3" /> Approve
@@ -491,16 +521,84 @@ export const SecondaryModulePage: React.FC<{ routeId: AdminRouteId }> = ({ route
               required
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1.5">
-              {routeId === 'staff' ? 'Email' : routeId === 'gifts' ? 'Category' : 'Details'}
-            </label>
-            <input
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-sm"
-            />
-          </div>
+          {routeId !== 'coin-plan' && (
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">
+                {routeId === 'staff' ? 'Email' : routeId === 'gifts' ? 'Category' : 'Details'}
+              </label>
+              <input
+                value={newDesc}
+                type={routeId === 'staff' ? 'email' : 'text'}
+                onChange={(e) => setNewDesc(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-sm"
+              />
+            </div>
+          )}
+          {routeId === 'staff' && (
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Role</label>
+              <select
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value as 'super_admin' | 'moderator' | 'finance' | 'support')}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-sm"
+              >
+                <option value="support">Support</option>
+                <option value="moderator">Moderator</option>
+                <option value="finance">Finance</option>
+                <option value="super_admin">Super Admin</option>
+              </select>
+            </div>
+          )}
+          {routeId === 'coin-plan' && (
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Coins</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={newCoins}
+                  onChange={(e) => setNewCoins(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-sm tabular-nums"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Bonus</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={newBonusCoins}
+                  onChange={(e) => setNewBonusCoins(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Price (USD)</label>
+                <input
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  value={newPriceUsd}
+                  onChange={(e) => setNewPriceUsd(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-sm tabular-nums"
+                  required
+                />
+              </div>
+            </div>
+          )}
+          {routeId === 'gifts' && (
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Coin Price</label>
+              <input
+                type="number"
+                min={1}
+                value={newCoinPrice}
+                onChange={(e) => setNewCoinPrice(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] bg-[#F4F6FB] dark:bg-[#0B0F19] text-sm tabular-nums"
+                required
+              />
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 rounded-xl border border-[#E5E7EB] dark:border-[#243047] text-xs font-semibold">
               {t('cancel')}

@@ -219,6 +219,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [realtimeStatus, setRealtimeStatus] = useState<'connected' | 'reconnecting'>('reconnecting');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const currentUserIdRef = useRef<string>(currentUser.id);
+  const activeConversationIdRef = useRef<string>(activeConversationId);
+
+  useEffect(() => {
+    currentUserIdRef.current = currentUser.id;
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
 
   const t = useCallback(
     (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars),
@@ -292,7 +302,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (evt.type === 'chat_message') {
         const convId = evt.channel.replace('chat:', '');
         const senderId = String(evt.payload.senderId || '');
-        if (senderId === currentUser.id) return;
+        if (senderId === currentUserIdRef.current) return;
         const text = String(evt.payload.text || '');
         const senderName = String(evt.payload.senderName || 'User');
         if (!text) return;
@@ -303,7 +313,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   ...c,
                   lastMessage: text,
                   timeAgo: 'now',
-                  unreadCount: c.id === activeConversationId ? c.unreadCount : c.unreadCount + 1,
+                  unreadCount: c.id === activeConversationIdRef.current ? c.unreadCount : c.unreadCount + 1,
                   messages: [
                     ...c.messages,
                     {
@@ -325,6 +335,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (evt.type === 'notification') {
         const title = String(evt.payload.title || 'Update');
         const subtitle = String(evt.payload.subtitle || '');
+        if (evt.payload.terminated === true) {
+          setLiveComments((prev) => [
+            ...prev.slice(-30),
+            { id: evt.id, user: 'Moderation', text: subtitle || title, kind: 'comment' },
+          ]);
+        }
         setNotifications((prev) => [
           {
             id: evt.id,
@@ -425,6 +441,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             // Popup may be blocked in sandboxed iframes; fall back smoothly to local demo session
           }
         }
+        if (provider === 'guest') {
+          setCurrentUser(CURRENT_USER_DEFAULT);
+          setClientAuthToken('hugei-local:demo_guest');
+          realtimeClient.setToken('hugei-local:demo_guest');
+        } else if (provider !== 'google') {
+          setCurrentUser(CURRENT_USER_DEFAULT);
+          setClientAuthToken('hugei-local:user_alex');
+          realtimeClient.setToken('hugei-local:user_alex');
+        }
         setIsGuest(provider === 'guest');
         setIsSignedIn(true);
         try {
@@ -433,7 +458,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } catch {
           // ignore
         }
-        await apiRequest('/v1/auth/session', { method: 'POST' }).catch(() => {});
+        await apiRequest<{ coinBalance?: number }>('/v1/auth/session', { method: 'POST' })
+          .then((res) => {
+            if (typeof res?.coinBalance === 'number') setCoinBalance(res.coinBalance);
+          })
+          .catch(() => {});
         setActiveTabState('feed');
         setHistory(['main']);
         showToast(provider === 'guest' ? 'Signed in as Guest' : 'Welcome to hugei');
@@ -447,6 +476,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logOut = useCallback(async () => {
     await signOutFirebase();
     setIsSignedIn(false);
+    setIsGuest(false);
+    setCurrentUser(CURRENT_USER_DEFAULT);
+    setClientAuthToken('hugei-local:demo_guest');
+    realtimeClient.setToken('hugei-local:demo_guest');
     setActiveSheet(null);
     try {
       localStorage.removeItem('hugei_signed_in');
@@ -468,32 +501,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Profile updated');
   }, [showToast]);
 
-  const togglePostLike = useCallback((postId: string) => {
-    triggerHaptic('light');
-    let snapshot: FeedPost | undefined;
-    setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id !== postId) return p;
-        snapshot = p;
-        const nextLiked = !p.isLiked;
-        return {
-          ...p,
-          isLiked: nextLiked,
-          likesCount: Math.max(0, p.likesCount + (nextLiked ? 1 : -1)),
-        };
-      })
-    );
-    apiRequest<{ liked: boolean; likesCount: number }>(`/v1/posts/${postId}/like`, {
-      method: 'POST',
-      body: { baseCount: snapshot?.likesCount ?? 0 },
-    }).catch(() => {
-      // Optimistic rollback on failure
-      if (snapshot) {
-        const s = snapshot;
-        setPosts((prev) => prev.map((p) => (p.id === postId ? s : p)));
-      }
-    });
-  }, []);
+  const togglePostLike = useCallback(
+    (postId: string) => {
+      triggerHaptic('light');
+      const snapshot = posts.find((p) => p.id === postId);
+      setPosts((prev) =>
+        prev.map((p) => {
+          if (p.id !== postId) return p;
+          const nextLiked = !p.isLiked;
+          return {
+            ...p,
+            isLiked: nextLiked,
+            likesCount: Math.max(0, p.likesCount + (nextLiked ? 1 : -1)),
+          };
+        })
+      );
+      apiRequest<{ liked: boolean; likesCount: number }>(`/v1/posts/${postId}/like`, {
+        method: 'POST',
+        body: { baseCount: snapshot?.likesCount ?? 0 },
+      }).catch(() => {
+        // Optimistic rollback on failure
+        if (snapshot) {
+          setPosts((prev) => prev.map((p) => (p.id === postId ? snapshot : p)));
+        }
+      });
+    },
+    [posts]
+  );
 
   const togglePostSave = useCallback((postId: string) => {
     triggerHaptic('light');
@@ -878,7 +912,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const unreadNotificationsCount = useMemo(
-    () => notifications.filter((n) => !n.isRead).length + 9, // shows realistic badge like reference sheet
+    () => notifications.filter((n) => !n.isRead).length,
     [notifications]
   );
 

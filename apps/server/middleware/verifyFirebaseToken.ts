@@ -40,7 +40,12 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
  */
 export function verifyFirebaseToken(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const headerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const sseQueryToken =
+    !headerToken && !serverEnv.isProduction && req.path === '/v1/events/stream' && typeof req.query.token === 'string'
+      ? req.query.token.trim()
+      : '';
+  const token = headerToken || (sseQueryToken.startsWith('hugei-local:') ? sseQueryToken : '');
 
   if (!token) {
     if (!serverEnv.isProduction) {

@@ -151,6 +151,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (nextRole: AdminRole) => {
       setRoleState(nextRole);
       setAdminApiRole(nextRole);
+      setOpenTabs((prev) => {
+        const allowed = prev.filter((tabId) => {
+          const tabMeta = findNavItem(tabId);
+          return !tabMeta || tabMeta.roles.includes(nextRole);
+        });
+        return allowed.length ? allowed : ['dashboard'];
+      });
       const item = findNavItem(route);
       if (item && !item.roles.includes(nextRole)) {
         setRoute('dashboard');

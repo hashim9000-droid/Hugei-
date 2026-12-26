@@ -29,7 +29,11 @@ export class HugeiRealtimeClient {
   private token = 'hugei-local:user_alex';
 
   setToken(token: string) {
+    if (this.token === token) return;
     this.token = token;
+    if (this.ws || this.sse) {
+      this.connect();
+    }
   }
 
   onEvent(listener: Listener): () => void {
@@ -101,7 +105,8 @@ export class HugeiRealtimeClient {
   private openSseFallback(): void {
     if (this.destroyed || typeof EventSource === 'undefined' || this.sse) return;
     const chList = Array.from(this.channels).join(',');
-    const url = `${clientEnv.apiBaseUrl}/v1/events/stream?channels=${encodeURIComponent(chList)}`;
+    const tokenParam = this.token.startsWith('hugei-local:') ? `&token=${encodeURIComponent(this.token)}` : '';
+    const url = `${clientEnv.apiBaseUrl}/v1/events/stream?channels=${encodeURIComponent(chList)}${tokenParam}`;
     try {
       const es = new EventSource(url);
       this.sse = es;

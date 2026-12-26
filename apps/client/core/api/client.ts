@@ -68,11 +68,21 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
 
         if (!response.ok) {
           const errPayload = await response.json().catch(() => ({ error: response.statusText }));
-          const err = new Error(errPayload?.error || `HTTP ${response.status}`);
+          const message =
+            typeof errPayload?.error === 'string'
+              ? errPayload.error
+              : typeof errPayload?.error?.message === 'string'
+                ? errPayload.error.message
+                : `HTTP ${response.status}`;
+          const err = new Error(message) as Error & { status?: number; nonRetryable?: boolean };
+          err.status = response.status;
           if (response.status >= 500 && attempt < maxRetries) {
             const backoff = 180 * Math.pow(2, attempt) + Math.random() * 120;
             await sleep(backoff);
             continue;
+          }
+          if (response.status < 500) {
+            err.nonRetryable = true;
           }
           throw err;
         }
@@ -83,7 +93,8 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
         }
         return data;
       } catch (err) {
-        if ((err as Error)?.name === 'AbortError') throw err;
+        const typed = err as Error & { nonRetryable?: boolean };
+        if (typed?.name === 'AbortError' || typed?.nonRetryable) throw err;
         lastError = err;
         if (attempt < maxRetries) {
           const backoff = 180 * Math.pow(2, attempt) + Math.random() * 120;

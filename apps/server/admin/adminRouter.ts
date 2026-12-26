@@ -133,12 +133,27 @@ adminRouter.get('/dashboard/summary', readLimit, requirePermission('dashboard:re
   const totalReports =
     adminStore.reports.filter((r) => r.status === 'pending').reduce((acc, r) => acc + r.reportCount, 0) + 124;
 
-  const earningsSeries = Array.from({ length: 14 }, (_, idx) => {
-    const dayNum = 12 + idx;
-    const coins = 24000 + Math.round(Math.sin(idx * 0.85) * 9500 + idx * 1400);
+  const fromStr = from || '2026-11-26';
+  const toStr = to || '2026-12-25';
+  const fromTs = Date.parse(fromStr);
+  const toTs = Date.parse(toStr);
+  const rawDays =
+    !Number.isNaN(fromTs) && !Number.isNaN(toTs) && toTs >= fromTs
+      ? Math.max(1, Math.round((toTs - fromTs) / 86400000) + 1)
+      : 30;
+  const windowDays = Math.min(365, rawDays);
+  const seriesPoints = Math.min(14, Math.max(5, windowDays));
+  const rangeScale = windowDays / 30;
+  const endTs = !Number.isNaN(toTs) ? toTs : Date.parse('2026-12-25');
+
+  const earningsSeries = Array.from({ length: seriesPoints }, (_, idx) => {
+    const stepDays = seriesPoints > 1 ? ((seriesPoints - 1 - idx) * Math.max(1, windowDays - 1)) / (seriesPoints - 1) : 0;
+    const d = new Date(endTs - stepDays * 86400000);
+    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const coins = Math.round((24000 + Math.sin(idx * 0.85) * 9500 + idx * 1400) * Math.max(0.6, Math.min(3, rangeScale)));
     const commission = Number(((coins / 100) * 1.85 + Math.cos(idx * 0.6) * 120).toFixed(2));
     return {
-      date: `Dec ${dayNum}`,
+      date: label,
       coinsEarned: coins,
       commissionEarned: Math.max(180, commission),
     };
@@ -149,9 +164,9 @@ adminRouter.get('/dashboard/summary', readLimit, requirePermission('dashboard:re
 
   res.json({
     dateRange: {
-      from: from || '2026-11-26',
-      to: to || '2026-12-25',
-      label: from && to ? `${from} – ${to}` : 'Last 30 Days',
+      from: fromStr,
+      to: toStr,
+      label: from && to ? `${fromStr} – ${toStr}` : 'Last 30 Days',
     },
     avatars: adminStore.users.slice(0, 5).map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatarUrl })),
     kpis: [
@@ -175,8 +190,8 @@ adminRouter.get('/dashboard/summary', readLimit, requirePermission('dashboard:re
     earnings: {
       totalAmount,
       totalCoins,
-      activeDays: 14,
-      windowDays: 30,
+      activeDays: seriesPoints,
+      windowDays,
       series: earningsSeries,
     },
     earningsSeries,
@@ -490,7 +505,7 @@ adminRouter.post('/verifications/:id/decision', mutationLimit, requirePermission
     if (user) user.verified = true;
   }
 
-  await publishRealtimeEvent(`user:${item.userId}`, 'notification', {
+  await publishRealtimeEvent(`notifications:${item.userId}`, 'notification', {
     title: parsed.data.decision === 'approved' ? 'Account verified' : 'Verification update',
     subtitle: parsed.data.reason,
     category: 'verification',
@@ -696,7 +711,7 @@ adminRouter.delete('/content/posts/:id', mutationLimit, requirePermission('conte
   post.status = 'deleted';
   post.moderationReason = reason;
 
-  await publishRealtimeEvent(`user:${post.userId}`, 'notification', {
+  await publishRealtimeEvent(`notifications:${post.userId}`, 'notification', {
     title: 'Post removed',
     subtitle: reason,
     category: 'moderation',

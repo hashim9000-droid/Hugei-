@@ -24,6 +24,7 @@ export const WithdrawRequestsPage: React.FC = () => {
   const [data, setData] = useState<CursorEnvelope<WithdrawalRow> | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,6 +44,8 @@ export const WithdrawRequestsPage: React.FC = () => {
   }, [load]);
 
   const decide = async (row: WithdrawalRow, decision: 'approved' | 'rejected') => {
+    if (busyId) return;
+    setBusyId(row.id);
     try {
       const res = await adminApi<{ refundTxId?: string }>(`/finance/withdrawals/${row.id}/decision`, {
         method: 'POST',
@@ -58,6 +61,8 @@ export const WithdrawRequestsPage: React.FC = () => {
       void load();
     } catch (err) {
       pushToast((err as Error).message, 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -133,16 +138,18 @@ export const WithdrawRequestsPage: React.FC = () => {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
+                            disabled={busyId === w.id}
                             onClick={() => void decide(w, 'approved')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#16A34A] text-white text-[11px] font-semibold"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#16A34A] text-white text-[11px] font-semibold disabled:opacity-50"
                           >
                             <Check className="w-3 h-3" />
                             Approve
                           </button>
                           <button
                             type="button"
+                            disabled={busyId === w.id}
                             onClick={() => void decide(w, 'rejected')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EF4444] text-white text-[11px] font-semibold"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EF4444] text-white text-[11px] font-semibold disabled:opacity-50"
                           >
                             <X className="w-3 h-3" />
                             Reject

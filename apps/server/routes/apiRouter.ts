@@ -12,6 +12,7 @@ import { enqueuePushNotification, getFcmWorkerStats } from '../workers/fcmDispat
 import { getFanoutStats } from '../workers/feedFanout.ts';
 import { verifyAndCreditAdMobSsv } from '../services/admobSsv.ts';
 import { serverEnv, getServerConfigStatus } from '../config/env.ts';
+import { adminStore } from '../admin/adminStore.ts';
 
 export const apiRouter = Router();
 
@@ -415,6 +416,26 @@ apiRouter.post('/v1/reports', (req, res) => {
     createdAt: new Date().toISOString(),
   };
   reports.push(report);
+  const existingAdminReport = adminStore.reports.find(
+    (r) => r.status === 'pending' && r.targetType === targetType && r.targetId === targetId
+  );
+  if (existingAdminReport) {
+    existingAdminReport.reportCount += 1;
+    if (existingAdminReport.reportCount >= 5) existingAdminReport.priority = 'high';
+  } else {
+    adminStore.reports.unshift({
+      id: report.id,
+      reportId: `RPT-${Math.floor(600 + (Date.now() % 399))}`,
+      targetType: targetType as 'post' | 'short' | 'user' | 'live',
+      targetId,
+      targetLabel: `${targetType.toUpperCase()} ${targetId}`,
+      reason,
+      priority: 'medium',
+      reportCount: 1,
+      status: 'pending',
+      createdAt: report.createdAt,
+    });
+  }
   res.status(201).json({ reportId: report.id, status: report.status });
 });
 
